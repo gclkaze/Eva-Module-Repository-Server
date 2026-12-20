@@ -21,12 +21,13 @@
 package services
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"time"
 
+	evastorage "github.com/gclkaze/eva-storage"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
@@ -453,34 +454,43 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 		return err
 	}
 
-	dest := s.moduleService.GetModuleReleasePath(mod, rel)
-	err = utils.CreateFolderPath(dest)
-	if err != nil {
-		s.logger.Errorf("release service", "couldnt create the module release path %s", dest)
-		return err
-	}
+	ctx := context.Background()
+	store := s.moduleService.releaseStore
+	dest := s.moduleService.releaseName(mod, rel)
 
 	modPath := s.moduleService.GetModulePath(dmo, mod)
-	err = utils.CopyDir(modPath, dest)
+	src, err := evastorage.NewLocal(modPath)
+	if err != nil {
+		return err
+	}
+	err = evastorage.CopyTree(ctx, store, dest, src, ".", nil)
 	if err != nil {
 		s.logger.Errorf("release service", "couldnt copy the module directory to the release directory %s", dest)
 		return err
 	}
 
-	dest = path.Join(dest, s.defaultDistFilename)
-	err = utils.CreateTarGz(modPath, dest)
+	dist := dest + "/" + s.defaultDistFilename
+	w, err := store.Create(ctx, dist)
+	if err != nil {
+		return err
+	}
+	defer w.Abort()
+	err = utils.WriteTarGz(modPath, w)
 	if err != nil {
 		s.logger.Errorf("release service", "couldnt create tar ball of the module directory and copy to the release directory %s", dest)
 		return err
 	}
+	if err = w.Close(); err != nil {
+		return err
+	}
 
-	s.logger.Printf("release service", "created dist folder %s\n", dest)
+	s.logger.Printf("release service", "created dist file %s\n", dist)
 
-	info, err := os.Stat(dest)
+	info, err := store.Stat(ctx, dist)
 	if err != nil {
 		return err
 	}
-	rel.Size = info.Size()
+	rel.Size = info.Size
 	return s.repo.Update(rel)
 }
 
@@ -510,15 +520,7 @@ func (s *ReleaseService) cleanReleaseFolder(rel *models.ModuleRelease) error {
 		return err
 	}
 
-	dest := s.moduleService.GetModuleReleasePath(mod, rel)
-	if utils.FolderExists(dest) {
-		err = utils.CleanFolder(dest)
-		if err != err {
-			return err
-		}
-	}
-
-	return utils.RemoveFolder(dest)
+	return s.moduleService.releaseStore.RemoveAll(context.Background(), s.moduleService.releaseName(mod, rel))
 }
 
 func (s *ReleaseService) RejectModuleRelease(userID uint, releaseID uint) (uint, error) {

@@ -22,11 +22,13 @@
 package services
 
 import (
+	"context"
 	"fmt"
 	"mime/multipart"
 	"path/filepath"
 	"strings"
 
+	evastorage "github.com/gclkaze/eva-storage"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
@@ -45,6 +47,8 @@ type ModuleService struct {
 	moduleFolder  string
 	releaseFolder string
 	devFolder     string
+	// releaseStore holds the release files, named <repo name>/<version>/<file>
+	releaseStore *evastorage.Local
 
 	logger logger.ILogger
 
@@ -80,9 +84,15 @@ func NewModuleService(repo repositories.ModuleRepository, dev *UserService, p *p
 		utils.CreateFolder(releaseFolder)
 	}
 
+	releaseStore, err := evastorage.NewLocal(releaseFolder)
+	if err != nil {
+		return nil, err
+	}
+
 	mod := &ModuleService{repo: repo}
 	mod.moduleFolder = moduleFolder
 	mod.releaseFolder = releaseFolder
+	mod.releaseStore = releaseStore
 	mod.devFolder = devFolder
 	mod.developerService = dev
 	mod.keyword = keywordRepo
@@ -130,11 +140,18 @@ func (s ModuleService) GetReleaseBasePathWithNameAndVersion(name string, version
 	return path
 }
 
-func (s ModuleService) GetModuleReleasePath(mod *models.Module, release *models.ModuleRelease) string {
-	devPath := s.GetReleasePath(mod, release)
-	version := release.Version
-	path := fmt.Sprintf("%s/%s", devPath, version)
-	return path
+// releaseName is the store name of a release's folder; it is the same folder as before the store: <release_folder>/<repo name>/<version>.
+func (s ModuleService) releaseName(mod *models.Module, release *models.ModuleRelease) string {
+	return utils.GetRepoName(mod.Repr) + "/" + release.Version
+}
+
+// ReleaseFile is the local path of a file of a release, or an error when the release has no such file.
+func (s ModuleService) ReleaseFile(mod *models.Module, release *models.ModuleRelease, filename string) (string, error) {
+	name := s.releaseName(mod, release) + "/" + filename
+	if _, err := s.releaseStore.Stat(context.Background(), name); err != nil {
+		return "", err
+	}
+	return evastorage.LocalPath(s.releaseStore, name)
 }
 
 func (s *ModuleService) CreateModule(userID uint, title string, descr string, repr string, file *multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
@@ -713,12 +730,9 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 
 		//does this module has any releases ?
 		//we need to remove also these
-		modpath := s.GetReleaseBasePath(mod)
-		if utils.FolderExists(modpath) {
-			err = utils.RemoveFolder(modpath)
-			if err != nil {
-				s.logger.Errorf("module service", "couldn't remove module folder %s while removing module with ID %d ", modpath, modID)
-			}
+		err = s.releaseStore.RemoveAll(context.Background(), utils.GetRepoName(mod.Repr))
+		if err != nil {
+			s.logger.Errorf("module service", "couldn't remove the release files of module %d: %s", modID, err.Error())
 		}
 		//lets remove the dmo
 		return s.ownershipService.Delete(dmo.ID)
