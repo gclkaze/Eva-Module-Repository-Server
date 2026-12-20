@@ -16,7 +16,7 @@ func TestSplitWords(t *testing.T) {
 
 // S2: a module must contain ALL words, so the word conditions are ANDed, never ORed.
 func TestBuildSearchWhereAllWordsMustMatch(t *testing.T) {
-	where, args := BuildSearchWhere([]string{"json", "parser"}, []string{"fast"}, nil)
+	where, args := BuildSearchWhere([]string{"json", "parser"}, []string{"fast"}, nil, nil)
 	if got := strings.Count(where, " AND "); got != 2 {
 		t.Fatalf("3 words need 2 ANDs, got %d in %q", got, where)
 	}
@@ -31,7 +31,7 @@ func TestBuildSearchWhereAllWordsMustMatch(t *testing.T) {
 
 // S4: keywords are matched with EXISTS, not a join that repeats a module once per matching keyword.
 func TestBuildSearchWhereTagsDoNotJoinKeywords(t *testing.T) {
-	where, args := BuildSearchWhere(nil, nil, []string{"a1", "b2"})
+	where, args := BuildSearchWhere(nil, nil, []string{"a1", "b2"}, nil)
 	if !strings.Contains(where, "EXISTS") {
 		t.Fatalf("keywords must be matched with EXISTS: %q", where)
 	}
@@ -86,13 +86,30 @@ func TestBuildSearchOrder(t *testing.T) {
 		t.Fatalf("most_used order: %q", order)
 	}
 	order, args = BuildSearchOrder(SortRelevance, []string{"a", "b"}, 7)
-	if strings.Count(order, "?") != 4 || len(args) != 4 || !strings.Contains(order, " + ") {
+	if strings.Count(order, "?") != 8 || len(args) != 8 || !strings.Contains(order, " + ") {
 		t.Fatalf("relevance order: %q %v", order, args)
+	}
+	if strings.Index(order, "100 *") > strings.Index(order, "10 *") || !strings.Contains(order, "modules.description LIKE ?") {
+		t.Fatalf("relevance must weigh title 100, tags 10, description 1: %q", order)
+	}
+}
+
+// q: every free-text word may match in the title, a tag or the description, but ALL words are required.
+func TestBuildSearchWhereFreeTextWords(t *testing.T) {
+	where, args := BuildSearchWhere(nil, nil, nil, []string{"frontend", "testing"})
+	if got := strings.Count(where, " AND "); got != 1 {
+		t.Fatalf("2 q words need 1 AND between them, got %d in %q", got, where)
+	}
+	if !strings.Contains(where, "modules.title LIKE ?") || !strings.Contains(where, "EXISTS") || !strings.Contains(where, "modules.description LIKE ?") {
+		t.Fatalf("each q word must look in title, tags and description: %q", where)
+	}
+	if len(args) != 8 {
+		t.Fatalf("2 q words need 8 args (title, handle, keyword, description each), got %d", len(args))
 	}
 }
 
 func TestBuildSearchWhereNoWords(t *testing.T) {
-	where, args := BuildSearchWhere(nil, nil, nil)
+	where, args := BuildSearchWhere(nil, nil, nil, nil)
 	if where != "" || len(args) != 0 {
 		t.Fatalf("no words must give no condition, got %q %v", where, args)
 	}

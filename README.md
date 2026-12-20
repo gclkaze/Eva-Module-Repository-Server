@@ -176,6 +176,7 @@ curl "http://localhost:8080/api/modules/search?tag=parser&tag=example"
 Search parameters: `name` (title), `description`, `tags` (handle and keywords), repeatable; every word of every value must match.
 Optional `page` (1-based, default 1), `pageSize` (default 20, max 100) and `sort` (`relevance` default, `newest`, `most_used`).
 When any of the three is given, `value` is `{items, total, page, pageSize}`; without them it is the plain list of all matches.
+`q` is free text: every word of every `q` value must appear somewhere in the module (title, handle or keyword, description). With `q` the answer is always the `{items, total, page, pageSize}` shape. Relevance order: a word in the title counts 100, in a tag 10, in the description 1, so title matches rank above tag matches above description matches; ties by title.
 With no name, description or tags at all, the search answers every accepted module, always paged, newest first unless `sort` is given.
 
 ---

@@ -768,8 +768,8 @@ func (s *ModuleService) CreateAndGetKeywordsTx(tx *gorm.DB, tags []string) ([]mo
 	return keywords, nil
 }
 
-func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, sort string, page int, pageSize int) ([]dto.ModuleDTO, int64, error) {
-	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, sort, page, pageSize)
+func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int) ([]dto.ModuleDTO, int64, error) {
+	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}

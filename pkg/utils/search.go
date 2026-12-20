@@ -24,29 +24,40 @@ func SplitWords(values []string) []string {
 	return words
 }
 
+const (
+	matchTitle       = "modules.title LIKE ?"
+	matchDescription = "modules.description LIKE ?"
+	// a tag is the handle or a keyword label; EXISTS keeps a module from appearing twice
+	matchTag = "(modules.repr LIKE ? OR EXISTS (SELECT 1 FROM module_keywords mk JOIN keywords k ON k.id = mk.keyword_id WHERE mk.module_id = modules.id AND k.label LIKE ?))"
+)
+
 // BuildSearchWhere returns a condition that holds only when EVERY word matches:
-// name words in the title, description words in the description, tag words in the handle or in a keyword label.
-// Keywords are checked with EXISTS, so a module never appears twice.
-func BuildSearchWhere(nameWords, descrWords, tagWords []string) (string, []interface{}) {
+// name words in the title, description words in the description, tag words in the handle or in a keyword label,
+// and free-text (q) words in any of these.
+func BuildSearchWhere(nameWords, descrWords, tagWords, qWords []string) (string, []interface{}) {
 	var conditions []string
 	var args []interface{}
+	for _, w := range qWords {
+		conditions = append(conditions, "("+matchTitle+" OR "+matchTag+" OR "+matchDescription+")")
+		args = append(args, "%"+w+"%", "%"+w+"%", "%"+w+"%", "%"+w+"%")
+	}
 	for _, w := range nameWords {
-		conditions = append(conditions, "modules.title LIKE ?")
+		conditions = append(conditions, matchTitle)
 		args = append(args, "%"+w+"%")
 	}
 	for _, w := range descrWords {
-		conditions = append(conditions, "modules.description LIKE ?")
+		conditions = append(conditions, matchDescription)
 		args = append(args, "%"+w+"%")
 	}
 	for _, w := range tagWords {
-		conditions = append(conditions, "(modules.repr LIKE ? OR EXISTS (SELECT 1 FROM module_keywords mk JOIN keywords k ON k.id = mk.keyword_id WHERE mk.module_id = modules.id AND k.label LIKE ?))")
+		conditions = append(conditions, matchTag)
 		args = append(args, "%"+w+"%", "%"+w+"%")
 	}
 	return strings.Join(conditions, " AND "), args
 }
 
 // BuildSearchOrder returns the ORDER BY for a sort name from ParseSearchSort.
-// relevance: modules whose title or handle contain more of the words come first.
+// relevance: title hits rank above tag hits, which rank above description hits (weights 100, 10, 1 per word).
 // newest: the latest accepted release date. most_used: total downloads of all releases.
 func BuildSearchOrder(sort string, words []string, acceptedStatusID uint) (string, []interface{}) {
 	switch sort {
@@ -55,11 +66,12 @@ func BuildSearchOrder(sort string, words []string, acceptedStatusID uint) (strin
 	case SortMostUsed:
 		return "(SELECT COALESCE(SUM(rs.download_count), 0) FROM release_statistics rs JOIN module_releases mr ON mr.id = rs.release_id WHERE mr.module_id = modules.id) DESC, modules.title ASC, modules.id ASC", nil
 	}
+	// per word: a title hit weighs 100, a tag hit (handle or keyword) 10, a description hit 1
 	var hits []string
 	var args []interface{}
 	for _, w := range words {
-		hits = append(hits, "(modules.title LIKE ? OR modules.repr LIKE ?)")
-		args = append(args, "%"+w+"%", "%"+w+"%")
+		hits = append(hits, "(100 * ("+matchTitle+") + 10 * ("+matchTag+") + ("+matchDescription+"))")
+		args = append(args, "%"+w+"%", "%"+w+"%", "%"+w+"%", "%"+w+"%")
 	}
 	if len(hits) == 0 {
 		return "modules.title ASC, modules.id ASC", nil

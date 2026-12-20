@@ -38,7 +38,7 @@ type ModuleRepository interface {
 	FindByID(id uint, preload bool) (*models.Module, error)
 	FindByNameOrReprNameOrRepoName(moduleString string) (*models.Module, error)
 	SearchByKeywords(tags []string) ([]models.Module, error)
-	SearchByComponents(nameTags []string, descrTags []string, tags []string, sort string, page int, pageSize int) ([]models.Module, int64, error)
+	SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int) ([]models.Module, int64, error)
 
 	Delete(id uint) (bool, error)
 	GetDB() *gorm.DB
@@ -232,7 +232,7 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 
 // SearchByComponents answers one page of the matching modules and the total number of matches.
 // sort is a name from utils.ParseSearchSort; pageSize 0 means no paging (all matches).
-func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, sort string, page int, pageSize int) ([]models.Module, int64, error) {
+func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int) ([]models.Module, int64, error) {
 	var results []models.Module
 
 	accepted, err := r.statusRepo.GetStatus(Accepted)
@@ -244,8 +244,8 @@ func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []stri
 	}
 	acceptedReleaseConditionQueryPart := fmt.Sprintf("(SELECT COUNT(*) FROM module_releases WHERE module_releases.module_id = modules.id AND module_releases.status_id = %d) > 0", accepted.ID)
 
-	nameWords, descrWords, tagWords := utils.SplitWords(nameTags), utils.SplitWords(descrTags), utils.SplitWords(tags)
-	whereQuery, args := utils.BuildSearchWhere(nameWords, descrWords, tagWords)
+	nameWords, descrWords, tagWords, qWords := utils.SplitWords(nameTags), utils.SplitWords(descrTags), utils.SplitWords(tags), utils.SplitWords(q)
+	whereQuery, args := utils.BuildSearchWhere(nameWords, descrWords, tagWords, qWords)
 	if whereQuery != "" {
 		whereQuery = fmt.Sprintf("( %s ) AND %s", whereQuery, acceptedReleaseConditionQueryPart)
 	} else {
@@ -257,7 +257,7 @@ func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []stri
 		return nil, 0, err
 	}
 
-	allWords := append(append(nameWords, descrWords...), tagWords...)
+	allWords := append(append(append(nameWords, descrWords...), tagWords...), qWords...)
 	orderSQL, orderArgs := utils.BuildSearchOrder(sort, allWords, accepted.ID)
 	query := r.db.Where(whereQuery, args...).Preload("Keywords").
 		Order(clause.OrderBy{Expression: clause.Expr{SQL: orderSQL, Vars: orderArgs}})

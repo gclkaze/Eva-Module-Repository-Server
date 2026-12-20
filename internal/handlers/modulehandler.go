@@ -240,7 +240,12 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 	tagTokens := c.QueryArray("tags")
 	nameTokens := c.QueryArray("name")
 	descrTokens := c.QueryArray("description")
+	qTokens := c.QueryArray("q") // free text: every word must match in the title, a tag or the description
 
+	if err := utils.ValidateNames(qTokens); err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "invalid q provided"))
+		return
+	}
 	if err := utils.ValidateTags(tagTokens); err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "invalid tag list provided"))
 		return
@@ -265,17 +270,17 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		return
 	}
 	// no criteria at all: every accepted module, paged, newest first unless a sort is given
-	noCriteria := len(nameTokens) == 0 && len(descrTokens) == 0 && len(tagTokens) == 0
+	noCriteria := len(nameTokens) == 0 && len(descrTokens) == 0 && len(tagTokens) == 0 && len(qTokens) == 0
 	if noCriteria && c.Query("sort") == "" {
 		sort = utils.SortNewest
 	}
-	// without page, pageSize and sort the answer stays the old bare list of all matches
-	paged := noCriteria || c.Query("page") != "" || c.Query("pageSize") != "" || c.Query("sort") != ""
+	// without q, page, pageSize and sort the answer stays the old bare list of all matches
+	paged := noCriteria || len(qTokens) > 0 || c.Query("page") != "" || c.Query("pageSize") != "" || c.Query("sort") != ""
 	if !paged {
 		page, pageSize = 0, 0
 	}
 
-	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, sort, page, pageSize)
+	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
