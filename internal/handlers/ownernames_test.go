@@ -67,7 +67,9 @@ func TestNewReleaseLandsUnderTheOwnerSegment(t *testing.T) {
 func download(t *testing.T, files map[string]string) (int, string) {
 	t.Helper()
 	repo := &fakeModuleRepo{modules: []models.Module{testModule(1, "alpha")}}
-	r := testRouterWith(t, repo, []models.ModuleRelease{testRelease(1, 1, "v1.0.0", true)})
+	rel := testRelease(1, 1, "v1.0.0", true)
+	rel.Statistics = nil // no download counter: the fake repository has no database
+	r := testRouterWith(t, repo, []models.ModuleRelease{rel})
 	for name, content := range files {
 		path := filepath.Join(repo.releaseFolder, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
