@@ -39,6 +39,9 @@ type EvaModuleRepositoryRouter struct {
 	r    *gin.Engine
 	port string
 
+	internalR    *gin.Engine // nil when the internal secret is not set: no internal port then
+	internalPort string
+
 	moduleHandler    *handlers.ModuleHandler
 	downloadHandler  *handlers.DownloadHandler
 	releaseHandler   *handlers.ReleaseHandler
@@ -80,15 +83,6 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 
 	modules := router.api.Group(ModulesGroup)
 	{
-		//find a module based on id
-		modules.GET("/:id", router.moduleHandler.FindByID)                     // GET /api/modules/:id
-		modules.GET(ModuleGetInfoEndpoint, router.moduleHandler.GetModuleInfo) // GET /api/modules/:id
-
-		modules.GET(ModuleLatestEndpoint, router.moduleHandler.GetLatestVersions) // GET /api/modules/latest?names=a,b
-
-		//modules.GET(ModuleSearchEndpoint, router.moduleHandler.SearchModulesByTags)
-		modules.GET(ModuleSearchEndpoint, router.moduleHandler.SearchModulesByComponents)
-
 		modules.GET(GetUserModulesEndpoint, router.middleWare.AuthMiddleware(be.GetJWTSecret()),
 			router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 				models.DeleteMyModule,
@@ -148,12 +142,6 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 
 	releases := router.api.Group(ReleasesGroup)
 	{
-		releases.GET("/latest/:module", router.releaseHandler.GetModuleLatestRelease)
-		//	releases.GET("/auth/:module/latest", router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.releaseHandler.GetModuleLatestReleaseOnAuth)
-		releases.GET("/:id", router.releaseHandler.GetModuleReleases)                               // GET /api/releases/:id
-		releases.GET("/:id/"+ReleaseEndpoint+"/:releaseId", router.releaseHandler.GetModuleRelease) // GET /api/releases/:id/release/:releaseId
-		releases.GET("/:id"+ReleaseSearchEndpoint, router.releaseHandler.SearchByKeywords)
-
 		releases.POST("/:id"+ReleaseDeleteEndpoint+"/:releaseId", router.middleWare.AuthMiddleware(be.GetJWTSecret()),
 			router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 				models.DeleteMyModule,
@@ -172,8 +160,6 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 
 	download := router.api.Group(DownloadGroup)
 	{
-		//download.GET("/release/:releaseId", router.downloadHandler.DownloadRelease)
-		download.GET("/release/:release", router.downloadHandler.DownloadPublicRelease)
 		download.GET("/auth/release/:release", router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.downloadHandler.AuthUserDownloadSpecificRelease)
 	}
 
@@ -245,12 +231,47 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 	}
 	router.port = thePort
 	router.r = r
+
+	// the internal port (public + 1000) carries the read routes for the Wizard, with the org; it needs the internal secret
+	router.addReadRoutes(router.api)
+	if secret := middleware.InternalSecretFromEnv(); secret != "" {
+		internalPort, err := InternalPort(thePort)
+		if err != nil {
+			return err
+		}
+		router.internalPort = internalPort
+		router.internalR = NewInternalEngine(secret, router.addReadRoutes)
+	}
 	return nil
+}
+
+// addReadRoutes adds the public read routes; the public and the internal engine use the same handlers
+func (router *EvaModuleRepositoryRouter) addReadRoutes(api *gin.RouterGroup) {
+	modules := api.Group(ModulesGroup)
+	modules.GET("/:id", router.moduleHandler.FindByID)                        // GET /api/modules/:id
+	modules.GET(ModuleGetInfoEndpoint, router.moduleHandler.GetModuleInfo)    // GET /api/modules/info
+	modules.GET(ModuleLatestEndpoint, router.moduleHandler.GetLatestVersions) // GET /api/modules/latest?names=a,b
+	modules.GET(ModuleSearchEndpoint, router.moduleHandler.SearchModulesByComponents)
+
+	releases := api.Group(ReleasesGroup)
+	releases.GET("/latest/:module", router.releaseHandler.GetModuleLatestRelease)
+	releases.GET("/:id", router.releaseHandler.GetModuleReleases)                               // GET /api/releases/:id
+	releases.GET("/:id/"+ReleaseEndpoint+"/:releaseId", router.releaseHandler.GetModuleRelease) // GET /api/releases/:id/release/:releaseId
+	releases.GET("/:id"+ReleaseSearchEndpoint, router.releaseHandler.SearchByKeywords)
+
+	api.Group(DownloadGroup).GET("/release/:release", router.downloadHandler.DownloadPublicRelease)
 }
 
 func (router *EvaModuleRepositoryRouter) Run() error {
 	if router.r == nil {
 		return fmt.Errorf("the engine is uninitialized..call Initialize() first")
+	}
+	if router.internalR != nil {
+		go func() {
+			if err := router.internalR.Run(router.internalPort); err != nil {
+				fmt.Println("internal port:", err)
+			}
+		}()
 	}
 	router.r.Run(router.port)
 	return nil
