@@ -87,7 +87,7 @@ func TestSearchAllWordsMustMatch(t *testing.T) {
 
 // S3: "latest" is the highest semver among accepted releases, not the most recently accepted.
 func TestSearchLatestIsHighestSemver(t *testing.T) {
-	modID := NamedModuleVersionsCreated("lat", []string{"1.10.0", "1.9.0", "1.2.0"}, t)
+	modID := NamedModuleVersionsCreated("lat", []string{"1.9.0", "1.10.0", "1.2.0"}, t)
 	theMod, err := TheTestServer.GetBackend().GetModuleService().GetModule(modID)
 	if err != nil {
 		t.Fatalf("module not found: %v", err)
@@ -101,7 +101,7 @@ func TestSearchLatestIsHighestSemver(t *testing.T) {
 		t.Fatalf("latest answered %d: %s", w.Code, w.Body.String())
 	}
 	if res.Value.Version != "1.10.0" {
-		t.Errorf("latest = %s, want 1.10.0 (the highest semver; 1.2.0 was accepted last)", res.Value.Version)
+		t.Errorf("latest = %s, want 1.10.0 (the highest semver; 1.9.0 was accepted first and 1.2.0 last, so first-by-id and newest-by-date are both wrong)", res.Value.Version)
 	}
 }
 
