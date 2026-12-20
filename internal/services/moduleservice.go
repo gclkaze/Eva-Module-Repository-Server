@@ -186,7 +186,7 @@ func (s *ModuleService) CreateModuleTx(
 	repr = strings.TrimSpace(repr)
 
 	if !utils.IsValidModuleName(repr) {
-		err := fmt.Errorf("the module handle %s should not contain strange characters and its length should be between 3 and 50 characters long", repr)
+		err := fmt.Errorf("the module handle %s should not contain strange characters and its length should be between %d and %d characters long", repr, utils.ModuleReprMin, utils.ModuleReprMax)
 		return 0, err
 	}
 
@@ -305,7 +305,7 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 
 	repr = strings.TrimSpace(repr)
 	if !utils.IsValidModuleName(repr) {
-		return 0, fmt.Errorf("the module handle %s should not contain strange characters and its length should be between 3 and 20 characters long", repr)
+		return 0, fmt.Errorf("the module handle %s should not contain strange characters and its length should be between %d and %d characters long", repr, utils.ModuleReprMin, utils.ModuleReprMax)
 	}
 	if mod == nil {
 		return 0, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
