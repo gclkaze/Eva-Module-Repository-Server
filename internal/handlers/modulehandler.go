@@ -22,6 +22,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -245,6 +246,10 @@ func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
 	}
 
 	id, err := h.service.SuggestUserModuleRelease(userID, modIDUint, version, releaseDescription, tags, shouldInheritTags)
+	if errors.Is(err, services.ErrVersionAccepted) {
+		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't suggest module release"))
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't suggest module release"))
 		return

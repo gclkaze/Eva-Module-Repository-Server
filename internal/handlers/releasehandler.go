@@ -22,6 +22,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -94,6 +95,10 @@ func (h *ReleaseHandler) AcceptRelease(c *gin.Context) {
 	}
 
 	result, err := h.service.AcceptModuleRelease(userID, releaseIDUint)
+	if errors.Is(err, services.ErrVersionAccepted) {
+		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't accept module release"))
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't accept module release"))
 		return

@@ -22,7 +22,11 @@ package services
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -56,6 +60,9 @@ func NewReleaseService(repo repositories.ReleaseRepository, statusRepo repositor
 	}
 	return &ReleaseService{repo: repo, statusRepo: statusRepo, ownershipService: ownershipService, userService: u, logger: l, defaultDistFilename: s, statRepo: statRepo}
 }
+
+// ErrVersionAccepted is wrapped by the error of suggesting or accepting a version that the module already has accepted.
+var ErrVersionAccepted = errors.New("version already accepted")
 
 func (s *ReleaseService) GetUserService() *UserService {
 	return s.userService
@@ -142,10 +149,6 @@ func (s *ReleaseService) removeModuleReleaseFolder(modID uint, releaseID uint) (
 	if release == nil {
 		return false, fmt.Errorf("couldn't find release with mod %d and id %d", modID, releaseID)
 	}
-	if release.Status.Label == repositories.Pending.String() {
-		return true, nil
-	}
-
 	err = s.cleanReleaseFolder(release)
 	if err != nil {
 		return false, err
@@ -220,6 +223,10 @@ func (s *ReleaseService) CancelSuggestedModuleRelease(userID uint, modID uint, r
 			return false, fmt.Errorf("only initiator can cancel the release")
 		}
 	}
+	err = s.cleanReleaseFolder(release)
+	if err != nil {
+		return false, err
+	}
 	return s.repo.DeleteModuleRelease(userID, modID, releaseID)
 }
 
@@ -265,6 +272,15 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 	if res {
 		return 0, fmt.Errorf("there are is a pending release of that module, need to cancel, reject, accept it first to create a new release")
 	}
+	// the release's files live in the folder of its version, which an accepted release of that version already holds
+	accepted, err := s.GetAcceptedModuleReleaseByVersion(modID, version)
+	if err != nil {
+		return 0, err
+	}
+	if accepted != nil {
+		return 0, fmt.Errorf("version %s of module %d is already accepted: %w", version, modID, ErrVersionAccepted)
+	}
+
 	st, err := s.statusRepo.GetStatus(repositories.Pending)
 	if err != nil {
 		return 0, err
@@ -281,6 +297,12 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 		newRelease = models.NewModuleReleaseFromModule(mod, version, *st, sz, dev)
 	} else {
 		newRelease = models.NewModuleReleaseFromModuleWithParameters(mod, version, *st, sz, dev, releaseDescription, tags)
+	}
+
+	// dist.tar.gz is built now, so its size and sha256 are those of what was suggested
+	err = s.createReleaseFolder(newRelease)
+	if err != nil {
+		return 0, err
 	}
 
 	err = s.repo.Create(newRelease)
@@ -411,19 +433,13 @@ func (s *ReleaseService) AcceptModuleRelease(userID uint, releaseID uint) (uint,
 		return 0, err
 	}
 
-	//is there another one with the same version same module ?
-	//if yes, we need to delete it.
-	finding, err := s.repo.FindByModuleIDAndVersionExceptOne(rel.ID, rel.ModuleID, rel.Version)
+	//an accepted release of the same version of the module is never replaced
+	accepted, err := s.GetAcceptedModuleReleaseByVersion(rel.ModuleID, rel.Version)
 	if err != nil {
 		return 0, err
 	}
-
-	if finding != nil {
-		s.logger.Printf("release service", "Release %d of module %d will be replaced with the same but new Release of Version %s\n", rel.ID, rel.ModuleID, rel.Version)
-		deletionResult, deletionErr := s.repo.DeleteModuleRelease(userID, finding.ModuleID, finding.ID)
-		if !deletionResult && deletionErr != nil {
-			return 0, deletionErr
-		}
+	if accepted != nil {
+		return 0, fmt.Errorf("version %s of module %d is already accepted by release %d: %w", rel.Version, rel.ModuleID, accepted.ID, ErrVersionAccepted)
 	}
 
 	rel.Status = *st
@@ -434,12 +450,7 @@ func (s *ReleaseService) AcceptModuleRelease(userID uint, releaseID uint) (uint,
 	if err != nil {
 		return 0, err
 	}
-	//need to create the release in the file system
-	err = s.createReleaseFolder(rel)
-	if err != nil {
-		return 0, err
-	}
-	return releaseID, err
+	return releaseID, nil
 }
 
 func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
@@ -475,7 +486,8 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 		return err
 	}
 	defer w.Abort()
-	err = utils.WriteTarGz(modPath, w)
+	hash := sha256.New()
+	err = utils.WriteTarGz(modPath, io.MultiWriter(w, hash))
 	if err != nil {
 		s.logger.Errorf("release service", "couldnt create tar ball of the module directory and copy to the release directory %s", dest)
 		return err
@@ -490,8 +502,10 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 	if err != nil {
 		return err
 	}
+	// size and sha256 of the same dist.tar.gz, recorded together; the caller saves the release
 	rel.Size = info.Size
-	return s.repo.Update(rel)
+	rel.Sha256 = hex.EncodeToString(hash.Sum(nil))
+	return nil
 }
 
 func (s *ReleaseService) CreateTemporaryTarBall( /*dest string,*/ modPath string) (string, error) {
@@ -550,6 +564,11 @@ func (s *ReleaseService) RejectModuleRelease(userID uint, releaseID uint) (uint,
 	rel.Status = *st
 	rel.StatusID = st.ID
 	err = s.repo.Update(rel)
+	if err != nil {
+		return 0, err
+	}
+	//a pending release has its files since it was suggested
+	err = s.cleanReleaseFolder(rel)
 	if err != nil {
 		return 0, err
 	}
@@ -702,17 +721,16 @@ func (s *ReleaseService) ChangeToPendingModuleRelease(userID uint, releaseID uin
 		return 0, err
 	}
 
-	rel.Status = *st
-	rel.StatusID = st.ID
-	err = s.repo.Update(rel)
+	//a pending release has its files: build them again from the module as it is now
+	err = s.createReleaseFolder(rel)
 	if err != nil {
 		return 0, err
 	}
 
-	//need to clean the release from the file system if there
-	err = s.cleanReleaseFolder(rel)
+	rel.Status = *st
+	rel.StatusID = st.ID
+	err = s.repo.Update(rel)
 	if err != nil {
-		s.logger.Errorf("release service", "couldnt clean the release folder with release ID %d", rel.ID)
 		return 0, err
 	}
 
