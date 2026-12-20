@@ -213,6 +213,39 @@ func TestModuleDeletionWithoutBeingSuggested(t *testing.T) {
 	assert.Equal(t, utils.FileExists(path.Join(moduleFolder, theFile)), false)
 }
 
+// deleting one module must keep the developer's owner link that their other modules share
+func TestDeleteOneModuleKeepsTheOwnerLinkOfTheOthers(t *testing.T) {
+	theFile := "expr_length.eva"
+	title, repr, tags, description, filePath := GetModuleInfo(theFile, t)
+	deletedID, resp := testModuleCreation(&testmodels.ModuleRequest{Title: title, Repr: repr, Tags: tags, Description: description, TheFile: theFile, FilePath: filePath}, t)
+	title2, repr2, tags2, description2, filePath2 := GetNamedModuleInfo("Other", theFile, t)
+	keptID, _ := testModuleCreation(&testmodels.ModuleRequest{Title: title2, Repr: repr2, Tags: tags2, Description: description2, TheFile: theFile, FilePath: filePath2}, t)
+
+	rec := ModuleDelete(deletedID, resp, t, TheTestServer.GetRouter())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("module delete: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+
+	//the kept module still has its owner link
+	keptMod, err := TheTestServer.GetBackend().GetModuleService().GetModule(keptID)
+	assert.Equal(t, err == nil, true)
+	dmo, err := TheTestServer.GetBackend().GetModuleOwnershipService().FindDeveloperModuleOwner(&keptMod.Owner)
+	assert.Equal(t, err == nil, true)
+	if dmo == nil {
+		t.Fatalf("the developer's owner link was removed with the deleted module %d, the kept module %d has none", deletedID, keptID)
+	}
+
+	//and it can be updated (update checks the handle rule: 3-20 characters, no spaces) and suggested
+	rec = ModuleUpdate(keptID, title2, "keptmodule", tags2, description2, filePath2, resp, t, TheTestServer.GetRouter())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update of the kept module: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	rec = ModuleSuggest(keptID, "21.0.662", resp, t, TheTestServer.GetRouter())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("suggest of the kept module: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+}
+
 func TestCancelModuleSuggestion(t *testing.T) {
 	theFile := "expr_length.eva"
 	title, repr, tags, description, filePath := GetModuleInfo(theFile, t)

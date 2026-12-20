@@ -172,8 +172,10 @@ func testModuleCreation(mr *testmodels.ModuleRequest, t *testing.T) (uint, *mode
 	}
 
 	rec := ModuleCreate(title, repr, tags, description, filePath, resp, t, TheTestServer.GetRouter())
-	//check response
-	assert.Equal(t, rec.Code, http.StatusOK)
+	//check response: stop here on a failed upload, the checks below need the created module
+	if rec.Code != http.StatusOK {
+		t.Fatalf("module upload: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
 
 	//then check the module in DB
 	var respModCreation models.RequestResult[uint]
@@ -223,8 +225,10 @@ func testModuleCreationMultipleFiles(mr *testmodels.ModuleRequestMultipleFiles, 
 	filePath := mr.FilePath
 
 	rec := ModuleCreateMultipleFiles(title, repr, tags, description, filePath, resp, t, TheTestServer.GetRouter())
-	//check response
-	assert.Equal(t, rec.Code, http.StatusOK)
+	//check response: stop here on a failed upload, the checks below need the created module
+	if rec.Code != http.StatusOK {
+		t.Fatalf("module upload: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
 
 	//then check the module in DB
 	var respModCreation models.RequestResult[uint]

@@ -303,6 +303,49 @@ func ModuleSuggest(modID uint, version string,
 	return w
 }
 
+func ModuleUpdate(modID uint, title string, repr string, tags string, description string, filePath string,
+	access *models.LoginResponse, t *testing.T, r *gin.Engine) *httptest.ResponseRecorder {
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+
+	fields := map[string]string{
+		"modId":       utils.UintToString(modID),
+		"title":       title,
+		"repr":        repr,
+		"tags":        tags,
+		"description": description,
+	}
+	for key, value := range fields {
+		if err := writer.WriteField(key, value); err != nil {
+			t.Fatalf("module update form: %v", err)
+		}
+	}
+
+	file, err := os.Open(filePath)
+	if err != nil {
+		t.Fatalf("module update file: %v", err)
+	}
+	defer file.Close()
+	part, err := writer.CreateFormFile("file", file.Name())
+	if err != nil {
+		t.Fatalf("module update file part: %v", err)
+	}
+	if _, err := io.Copy(part, file); err != nil {
+		t.Fatalf("module update file copy: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("module update form close: %v", err)
+	}
+
+	req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s%s%s", routes.APIGroup, routes.ModulesGroup, routes.ModuleUpdateEndpoint), body)
+	req.Header.Set("Authorization", "Bearer "+(*access).AccessToken)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
 func ModuleDelete(modID uint,
 	access *models.LoginResponse, t *testing.T, r *gin.Engine) *httptest.ResponseRecorder {
 

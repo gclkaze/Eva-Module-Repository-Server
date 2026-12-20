@@ -80,12 +80,12 @@ func TestUserLoginNoPassword(t *testing.T) {
 }
 
 func TestLoginIncorrectPassword(t *testing.T) {
-	w := UserLoginRaw("gclkaze@gmail.com", "wrongpass", t, TheTestServer.GetRouter())
+	w := UserLoginRaw("gclkaze@gmail.com", "wrongpassword1", t, TheTestServer.GetRouter())
 	assert.Equal(t, w.Code, http.StatusUnauthorized)
 }
 
 func TestUnknownUserAttemptsToLogin(t *testing.T) {
-	w := UserLoginRaw("unknown+"+t.Name()+"@example.com", "nopass", t, TheTestServer.GetRouter())
+	w := UserLoginRaw("unknown+"+t.Name()+"@example.com", "nopassword123", t, TheTestServer.GetRouter())
 	assert.Equal(t, w.Code, http.StatusUnauthorized)
 }
 
@@ -172,7 +172,7 @@ func TestBanUserWithConsecutiveLogin(t *testing.T) {
 	adminLogin := AdminLogin(t)
 
 	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
+	pwd := "thisisapass123"
 	name := t.Name()
 	u := createTestUser(t, email, pwd, strings.ToLower(name)[:len(name)/2])
 
@@ -199,7 +199,7 @@ func TestUnbanUserWithLogin(t *testing.T) {
 	adminLogin := AdminLogin(t)
 
 	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
+	pwd := "thisisapass123"
 	u := createTestUser(t, email, pwd, strings.ToLower(t.Name()))
 
 	//admin bans user

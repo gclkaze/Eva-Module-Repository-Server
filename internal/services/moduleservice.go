@@ -313,13 +313,16 @@ func (s *ModuleService) CreateModuleTx(
 			if err != nil {
 				return err
 			}
-
-			dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
+		} else {
+			dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
 			if err != nil {
 				return err
 			}
-		} else {
-			dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
+		}
+		// deleting a module removes the developer's dmo link but keeps the owner (deleteModule),
+		// so an existing owner can have no dmo: create it again
+		if dmo == nil {
+			dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
 			if err != nil {
 				return err
 			}
@@ -734,9 +737,8 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 		if err != nil {
 			s.logger.Errorf("module service", "couldn't remove the release files of module %d: %s", modID, err.Error())
 		}
-		//lets remove the dmo
-		return s.ownershipService.Delete(dmo.ID)
-
+		// the dmo (developer_module_owners) is one row per developer, shared by all their modules: keep it
+		return true, nil
 	}
 	return res, err
 }
