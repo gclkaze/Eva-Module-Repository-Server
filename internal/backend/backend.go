@@ -34,6 +34,7 @@ type EvaModuleRepositoryBackend struct {
 	db         *db.EvaModuleRepositoryDatabase
 	properties *properties.Properties
 	logger     logger.ILogger
+	jwtSecret  string
 
 	moduleService          *services.ModuleService
 	releaseService         *services.ReleaseService
@@ -64,6 +65,11 @@ func (be *EvaModuleRepositoryBackend) Initialize() error {
 	if config.TheConfigReader.IsOnError() {
 		return fmt.Errorf("couldn't read the properties file")
 	}
+	secret, err := services.JWTSecretFromEnv()
+	if err != nil {
+		return err
+	}
+	be.jwtSecret = secret
 	be.properties = config.TheConfigReader.GetProperties()
 	be.db = db.NewEvaModuleRepositoryDatabase()
 	error := be.db.Initialize(be.properties)
@@ -92,10 +98,7 @@ func (be *EvaModuleRepositoryBackend) initializeServices() error {
 	err = be.userService.Initialize()
 
 	be.downloadService = services.NewDownloadService(be.moduleService, be.properties)
-	if err != nil {
-		return err
-	}
-	be.authService, err = services.NewAuthService(be.db.GetUserAccountRepository(), be.db.GetDevAccountRepository(), be.userService, be.properties)
+	be.authService = services.NewAuthService(be.db.GetUserAccountRepository(), be.db.GetDevAccountRepository(), be.userService, be.properties, be.jwtSecret)
 	return err
 }
 

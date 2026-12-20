@@ -3,17 +3,11 @@ package services
 import (
 	"strings"
 	"testing"
-
-	"github.com/magiconair/properties"
 )
 
-func newAuthServiceForTest() (*AuthService, error) {
-	return NewAuthService(nil, nil, nil, properties.NewProperties())
-}
-
-func TestNewAuthServiceRefusesMissingSecret(t *testing.T) {
+func TestJWTSecretFromEnvRefusesMissingSecret(t *testing.T) {
 	t.Setenv(JWTSecretEnv, "")
-	_, err := newAuthServiceForTest()
+	_, err := JWTSecretFromEnv()
 	if err == nil {
 		t.Fatal("expected an error when the secret is unset")
 	}
@@ -22,10 +16,10 @@ func TestNewAuthServiceRefusesMissingSecret(t *testing.T) {
 	}
 }
 
-func TestNewAuthServiceRefusesShortSecretWithoutLeakingIt(t *testing.T) {
+func TestJWTSecretFromEnvRefusesShortSecretWithoutLeakingIt(t *testing.T) {
 	short := "too-short-secret"
 	t.Setenv(JWTSecretEnv, short)
-	_, err := newAuthServiceForTest()
+	_, err := JWTSecretFromEnv()
 	if err == nil {
 		t.Fatal("expected an error for a short secret")
 	}
@@ -34,13 +28,14 @@ func TestNewAuthServiceRefusesShortSecretWithoutLeakingIt(t *testing.T) {
 	}
 }
 
-func TestNewAuthServiceAcceptsLongEnoughSecret(t *testing.T) {
-	t.Setenv(JWTSecretEnv, strings.Repeat("x", MinJWTSecretLength))
-	auth, err := newAuthServiceForTest()
+func TestJWTSecretFromEnvAcceptsLongEnoughSecret(t *testing.T) {
+	want := strings.Repeat("x", MinJWTSecretLength)
+	t.Setenv(JWTSecretEnv, want)
+	got, err := JWTSecretFromEnv()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if auth.GetJWTSecret() != strings.Repeat("x", MinJWTSecretLength) {
+	if got != want {
 		t.Error("the secret was not taken from the environment")
 	}
 }

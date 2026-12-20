@@ -55,12 +55,18 @@ type AuthService struct {
 	userService *UserService
 }
 
-func NewAuthService(usersRepo repositories.UserAccountRepository,
-	devRepo repositories.DeveloperRepository, userService *UserService, p *properties.Properties) (*AuthService, error) {
+// JWTSecretFromEnv returns the JWT signing secret, or an error naming the variable (never the value)
+// when it is unset or too short.
+func JWTSecretFromEnv() (string, error) {
 	secret := os.Getenv(JWTSecretEnv)
 	if len(secret) < MinJWTSecretLength {
-		return nil, fmt.Errorf("%s must be set to a secret of at least %d characters", JWTSecretEnv, MinJWTSecretLength)
+		return "", fmt.Errorf("%s must be set to a secret of at least %d characters", JWTSecretEnv, MinJWTSecretLength)
 	}
+	return secret, nil
+}
+
+func NewAuthService(usersRepo repositories.UserAccountRepository,
+	devRepo repositories.DeveloperRepository, userService *UserService, p *properties.Properties, secret string) *AuthService {
 	auth := &AuthService{p: p}
 	auth.jwtSecret = secret
 	auth.logger = runtime.CreateLogger(p)
@@ -69,7 +75,7 @@ func NewAuthService(usersRepo repositories.UserAccountRepository,
 	auth.usersRepo = usersRepo
 	auth.devRepo = devRepo
 	auth.userService = userService
-	return auth, nil
+	return auth
 }
 
 func (s AuthService) GetJWTSecret() string {
