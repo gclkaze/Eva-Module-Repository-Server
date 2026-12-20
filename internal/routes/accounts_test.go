@@ -96,6 +96,37 @@ func TestAdminCreatedDeveloperMustChangePassword(t *testing.T) {
 	}
 }
 
+// an account seeded straight into the store as must-change (no create route involved)
+func TestMustChangeAccountIsRefusedOnProtectedRoutes(t *testing.T) {
+	e := newEnv(t, map[string]string{})
+	hash, err := bcrypt.GenerateFromPassword([]byte(userPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := &models.UserAccount{Email: userEmail, Password: string(hash), RoleID: 1, UserRole: models.UserRole{Name: models.User.String()}}
+	markMustChangePassword(account)
+	if err := e.accounts.Create(account); err != nil {
+		t.Fatal(err)
+	}
+
+	w, tokens := e.login(t, userEmail, userPassword)
+	if w.Code != http.StatusOK {
+		t.Fatalf("login: want 200, got %d", w.Code)
+	}
+	req, _ := http.NewRequest(http.MethodGet, routes.APIGroup+"/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+tokens.AccessToken)
+	wp := httptest.NewRecorder()
+	e.r.ServeHTTP(wp, req)
+	if wp.Code != http.StatusForbidden {
+		t.Fatalf("protected call by a must-change account: want 403, got %d", wp.Code)
+	}
+	var er models.ErrorResult
+	_ = json.Unmarshal(wp.Body.Bytes(), &er)
+	if er.Error != "password change required" {
+		t.Errorf("403 error: want \"password change required\", got %q", er.Error)
+	}
+}
+
 func TestChangePasswordNeedsTheCurrentPassword(t *testing.T) {
 	e := newEnv(t, map[string]string{})
 	e.addAdmin(t)

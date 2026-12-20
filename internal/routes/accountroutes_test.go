@@ -14,6 +14,9 @@ func (f *fakeAccounts) SetPassword(id uint, hash string) error {
 	return nil
 }
 
+// markMustChangePassword is the one place a test touches the must-change field, so the other files compile on b1ed840 too
+func markMustChangePassword(a *models.UserAccount) { a.MustChangePassword = true }
+
 // addAccountRoutes wires the two account routes the way router.go does
 func addAccountRoutes(api *gin.RouterGroup, auth *handlers.AuthHandler, supervise *handlers.SuperviseHandler, mw *middleware.AuthMiddleWare, secret string) {
 	api.POST(routes.AuthGroup+routes.ChangePasswordEndpoint, mw.AuthMiddlewareAllowPasswordChange(secret), auth.ChangePassword)
