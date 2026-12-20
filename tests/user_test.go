@@ -62,7 +62,7 @@ func TestKnownUserAttemptsToRegister(t *testing.T) {
 	// default user seeded by Initialize
 	body := models.LoginRequest{
 		Email:     "gclkaze@gmail.com",
-		Password:  "thisisapass",
+		Password:  GetDefaultUserPassword(),
 		FirstName: "A first name",
 		LastName:  "A Last name",
 		Handle:    "hnnn22",
@@ -80,7 +80,8 @@ func TestKnownUserAttemptsToRegister(t *testing.T) {
 func TestRegisterNewUserWithErroneousFirstNameLastName(t *testing.T) {
 
 	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
+		// the email must stay within MaxEmailValidLength, t.Name() here is too long for it
+		Email:     "newuser+erroneousfirstname@example.com",
 		Password:  "testpass",
 		Handle:    "hn",
 		FirstName: "asd ?? asd '!2",
@@ -262,12 +263,12 @@ func TestUserLoginNoPassword(t *testing.T) {
 }
 
 func TestLoginIncorrectPassword(t *testing.T) {
-	w := UserLoginRaw("gclkaze@gmail.com", "wrongpass", t, TheTestServer.GetRouter())
+	w := UserLoginRaw("gclkaze@gmail.com", "wrongpassword1", t, TheTestServer.GetRouter())
 	assert.Equal(t, w.Code, http.StatusUnauthorized)
 }
 
 func TestUnknownUserAttemptsToLogin(t *testing.T) {
-	w := UserLoginRaw("unknown+"+t.Name()+"@example.com", "nopass", t, TheTestServer.GetRouter())
+	w := UserLoginRaw("unknown+"+t.Name()+"@example.com", "nopassword123", t, TheTestServer.GetRouter())
 	assert.Equal(t, w.Code, http.StatusUnauthorized)
 }
 
@@ -502,7 +503,7 @@ func TestBanUserWithConsecutiveLogin(t *testing.T) {
 	adminLogin := AdminLogin(t)
 
 	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
+	pwd := "thisisapass123"
 	name := t.Name()
 	//register a new user
 	body := models.LoginRequest{
@@ -542,7 +543,7 @@ func TestUnbanUserWithLogin(t *testing.T) {
 	adminLogin := AdminLogin(t)
 
 	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
+	pwd := "thisisapass123"
 	//register a new user
 	body := models.LoginRequest{
 		Email:     email,
