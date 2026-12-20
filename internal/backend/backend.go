@@ -25,6 +25,7 @@ import (
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/db"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
 	"github.com/magiconair/properties"
@@ -95,6 +96,11 @@ func (be *EvaModuleRepositoryBackend) initializeServices() error {
 		return err
 	}
 	be.moduleService = inst
+	// releases of the old folder layout move to the owner layout; a failed move stops the start
+	layoutRepo := repositories.NewReleaseLayoutRepository(be.db.GetModuleRepository().GetDB())
+	if err := services.MigrateReleaseLayout(layoutRepo, be.properties.GetString("release_folder", "")); err != nil {
+		return err
+	}
 	err = be.userService.Initialize()
 
 	be.downloadService = services.NewDownloadService(be.moduleService, be.properties)

@@ -114,6 +114,7 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		&models.DeveloperModuleOwner{},
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
+		&models.ReleaseLayoutMove{},
 	)
 	if err != nil {
 		return fmt.Errorf("the database schema is not up to date and could not be migrated: %s", err.Error())
@@ -150,6 +151,7 @@ func (db *EvaModuleRepositoryDatabase) CleanDB() {
 		&models.DeveloperModuleOwner{},
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
+		&models.ReleaseLayoutMove{},
 	)
 	if err != nil {
 		log.Fatal(err)

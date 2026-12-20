@@ -1,10 +1,7 @@
 package handlers
 
 import (
-	"io"
 	"net/http"
-	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -64,41 +61,3 @@ func TestNewReleaseLandsUnderTheOwnerSegment(t *testing.T) {
 	}
 }
 
-func download(t *testing.T, files map[string]string) (int, string) {
-	t.Helper()
-	repo := &fakeModuleRepo{modules: []models.Module{testModule(1, "alpha")}}
-	rel := testRelease(1, 1, "v1.0.0", true)
-	rel.Statistics = nil // no download counter: the fake repository has no database
-	r := testRouterWith(t, repo, []models.ModuleRelease{rel})
-	for name, content := range files {
-		path := filepath.Join(repo.releaseFolder, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/download/release/alpha@1.0.0", nil))
-	body, _ := io.ReadAll(rec.Body)
-	return rec.Code, string(body)
-}
-
-// a release made before the owner segment (<repo>/<version>) is still served
-func TestOldLayoutReleaseIsStillServed(t *testing.T) {
-	code, body := download(t, map[string]string{"alpha/v1.0.0/dist.tar.gz": "old layout"})
-	if code != http.StatusOK || body != "old layout" {
-		t.Errorf("download of an old-layout release: status %d body %q, want 200 \"old layout\"", code, body)
-	}
-}
-
-func TestOwnerLayoutIsPreferredOverTheOldOne(t *testing.T) {
-	code, body := download(t, map[string]string{
-		"alpha/v1.0.0/dist.tar.gz":         "old layout",
-		"owner-3/alpha/v1.0.0/dist.tar.gz": "owner layout",
-	})
-	if code != http.StatusOK || body != "owner layout" {
-		t.Errorf("download with both layouts present: status %d body %q, want 200 \"owner layout\"", code, body)
-	}
-}

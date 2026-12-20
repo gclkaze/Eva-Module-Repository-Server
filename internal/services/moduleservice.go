@@ -137,21 +137,11 @@ func (s ModuleService) releaseName(mod *models.Module, release *models.ModuleRel
 	return releaseModuleName(mod) + "/" + release.Version
 }
 
-// legacyReleaseName is the folder of a release made before the owner segment: <repo name>/<version>.
-// Such releases are still served from there; they are never written, moved or removed here.
-func legacyReleaseName(mod *models.Module, release *models.ModuleRelease) string {
-	return utils.GetRepoName(mod.Repr) + "/" + release.Version
-}
-
 // ReleaseFile is the local path of a file of a release, or an error when the release has no such file.
 func (s ModuleService) ReleaseFile(mod *models.Module, release *models.ModuleRelease, filename string) (string, error) {
 	name := s.releaseName(mod, release) + "/" + filename
 	if _, err := s.releaseStore.Stat(context.Background(), name); err != nil {
-		legacy := legacyReleaseName(mod, release) + "/" + filename
-		if _, legacyErr := s.releaseStore.Stat(context.Background(), legacy); legacyErr != nil {
-			return "", err
-		}
-		name = legacy
+		return "", err
 	}
 	return evastorage.LocalPath(s.releaseStore, name)
 }
