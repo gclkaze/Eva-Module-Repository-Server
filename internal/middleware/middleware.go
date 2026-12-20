@@ -52,7 +52,7 @@ func (r *AuthMiddleWare) AuthMiddleware(secret string) gin.HandlerFunc {
 
 		token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 			return []byte(secret), nil
-		})
+		}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 		if err != nil || !token.Valid {
 			c.AbortWithStatus(http.StatusUnauthorized)
@@ -60,6 +60,12 @@ func (r *AuthMiddleWare) AuthMiddleware(secret string) gin.HandlerFunc {
 		}
 
 		claims := token.Claims.(jwt.MapClaims)
+
+		// a refresh token only works on the refresh route
+		if claims["type"] == "refresh" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
 
 		id, ok := claims["sub"].(float64)
 		if !ok {

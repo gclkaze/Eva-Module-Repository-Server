@@ -116,7 +116,7 @@ func (s *AuthService) Authenticate(email, password string) (*models.UserAccount,
 func (s *AuthService) ValidateRefreshToken(tokenString string) (*models.UserAccount, error) {
 	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 		return []byte(s.jwtSecret), nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 	if err != nil || !token.Valid {
 		return nil, errors.New("invalid refresh token")
