@@ -97,8 +97,8 @@ func TestBuildSearchOrder(t *testing.T) {
 // q: every free-text word may match in the title, a tag or the description, but ALL words are required.
 func TestBuildSearchWhereFreeTextWords(t *testing.T) {
 	where, args := BuildSearchWhere(nil, nil, nil, []string{"frontend", "testing"})
-	if got := strings.Count(where, " AND "); got != 1 {
-		t.Fatalf("2 q words need 1 AND between them, got %d in %q", got, where)
+	if got := strings.Count(where, ") AND ("); got != 1 {
+		t.Fatalf("2 q words need 1 AND between their groups, got %d in %q", got, where)
 	}
 	if !strings.Contains(where, "modules.title LIKE ?") || !strings.Contains(where, "EXISTS") || !strings.Contains(where, "modules.description LIKE ?") {
 		t.Fatalf("each q word must look in title, tags and description: %q", where)
