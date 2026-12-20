@@ -769,10 +769,6 @@ func (s *ModuleService) CreateAndGetKeywordsTx(tx *gorm.DB, tags []string) ([]mo
 }
 
 func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, sort string, page int, pageSize int) ([]dto.ModuleDTO, int64, error) {
-	if len(nameTokens) == 0 && len(descrTokens) == 0 && len(tags) == 0 {
-		return nil, 0, fmt.Errorf("no search criteria provided")
-	}
-
 	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, sort, page, pageSize)
 	if err != nil {
 		return nil, 0, err

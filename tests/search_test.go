@@ -105,6 +105,25 @@ func TestSearchLatestIsHighestSemver(t *testing.T) {
 	}
 }
 
+// S9: a search with no criteria answers all accepted modules, paged, instead of an error.
+func TestSearchNoCriteriaAnswersAcceptedModules(t *testing.T) {
+	NamedModuleVersionsCreated("zqall", []string{"1.0.0"}, t)
+
+	req, _ := http.NewRequest(http.MethodGet, routes.APIGroup+routes.ModulesGroup+routes.ModuleSearchEndpoint+"?pageSize=5", nil)
+	w := httptest.NewRecorder()
+	TheTestServer.GetRouter().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("search without criteria answered %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var res models.RequestResult[searchPage]
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatalf("value must be {items,total,page,pageSize}: %s", w.Body.String())
+	}
+	if res.Value.Total < 1 || len(res.Value.Items) < 1 || len(res.Value.Items) > 5 {
+		t.Errorf("total=%d items=%d, want at least the accepted module and at most pageSize 5", res.Value.Total, len(res.Value.Items))
+	}
+}
+
 // S4: a module whose keywords match twice is listed once.
 func TestSearchNoDuplicateResults(t *testing.T) {
 	// default keywords are super,module,tagged,suggested; the handle has none of these words

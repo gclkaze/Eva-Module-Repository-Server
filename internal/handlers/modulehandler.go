@@ -264,8 +264,13 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, utils.Err(err, "invalid paging provided"))
 		return
 	}
+	// no criteria at all: every accepted module, paged, newest first unless a sort is given
+	noCriteria := len(nameTokens) == 0 && len(descrTokens) == 0 && len(tagTokens) == 0
+	if noCriteria && c.Query("sort") == "" {
+		sort = utils.SortNewest
+	}
 	// without page, pageSize and sort the answer stays the old bare list of all matches
-	paged := c.Query("page") != "" || c.Query("pageSize") != "" || c.Query("sort") != ""
+	paged := noCriteria || c.Query("page") != "" || c.Query("pageSize") != "" || c.Query("sort") != ""
 	if !paged {
 		page, pageSize = 0, 0
 	}
