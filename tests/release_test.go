@@ -106,7 +106,8 @@ func TestModuleSuggestAndCancel(t *testing.T) {
 	assert.Equal(t, theRelease.ID == respModSuggestCreation.Value, true)
 	assert.Equal(t, theRelease.Status.Label == repositories.Pending.String(), true)
 
-	ReleaseFolderShouldExist(false, theRelease, t)
+	// STORE builds dist.tar.gz at suggest time (its size and sha256 are those of what was suggested)
+	ReleaseFolderShouldExist(true, theRelease, t)
 }
 
 func TestModuleSuggestAcceptReleaseAndCancelRelease(t *testing.T) {
@@ -286,6 +287,12 @@ func TestModuleReleaseAcceptSameVersions(t *testing.T) {
 	for i := range versions {
 
 		version := versions[i]
+		if i > 0 {
+			// a version holds one accepted release (STORE integrity): suggesting it again is refused
+			rec := ModuleSuggest(modID, version, resp, t, TheTestServer.GetRouter())
+			assert.Equal(t, rec.Code, http.StatusConflict)
+			continue
+		}
 		_, respModSuggestCreation := ModuleSuggestedBySimpleUserGetAllInfoWithSpecificVersion(modID, resp, version, t)
 
 		releaseID := respModSuggestCreation.Value
@@ -321,6 +328,7 @@ func TestModuleReleaseAcceptSameVersions(t *testing.T) {
 		}
 	}
 
+	assert.Equal(t, len(theReleases), 1)
 	assert.Equal(t, sum, 2)
 }
 
