@@ -22,11 +22,12 @@
 package routes
 
 const (
-	APIGroup         = "/api"
-	AuthGroup        = "/auth"
-	LoginEndpoint    = "/login"
-	RefreshEndpoint  = "/refresh"
-	RegisterEndpoint = "/register"
+	APIGroup               = "/api"
+	AuthGroup              = "/auth"
+	LoginEndpoint          = "/login"
+	RefreshEndpoint        = "/refresh"
+	ChangePasswordEndpoint = "/change-password"
+	RegisterEndpoint       = "/register"
 
 	ModulesGroup           = "/modules"
 	ModuleSearchEndpoint   = "/search"
@@ -58,4 +59,5 @@ const (
 	SuperviseUnbanUserEndpoint          = "/unban"
 	SuperviseGetEndpoint                = "/get"
 	SuperviseGetUsersEndpoint           = "/users"
+	SuperviseCreateDeveloperEndpoint    = "/create/developer"
 )

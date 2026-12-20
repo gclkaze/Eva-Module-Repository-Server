@@ -44,6 +44,20 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	c.JSON(http.StatusForbidden, utils.ErrWithSimpleMessage("Registration is closed"))
 }
 
+// ChangePassword lets the logged-in user replace the password; it also ends the must-change state
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var req models.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid payload"))
+		return
+	}
+	if err := h.userService.ChangePassword(c.GetUint("userId"), req.CurrentPassword, req.NewPassword); err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Couldn't change the password"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.SimpleOkMessage("Password was changed"))
+}
+
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req models.LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

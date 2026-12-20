@@ -88,6 +88,37 @@ func (s *UserService) Create(handle string, firstName string, lastName string, e
 }
 
 func (s *UserService) CreateUser(handle string, firstName string, lastName string, email string, password string, active bool) (uint, error) {
+	return s.createUser(handle, firstName, lastName, email, password, active, false)
+}
+
+// CreateUserWithTemporaryPassword adds a developer who must change the password on first login
+func (s *UserService) CreateUserWithTemporaryPassword(handle string, firstName string, lastName string, email string, password string) (uint, error) {
+	return s.createUser(handle, firstName, lastName, email, password, true, true)
+}
+
+// ChangePassword checks the current password, then stores the new one and clears the must-change flag
+func (s *UserService) ChangePassword(userID uint, currentPassword string, newPassword string) error {
+	account, err := s.accountRepo.FindByID(userID)
+	if err != nil {
+		return err
+	}
+	if account == nil || bcrypt.CompareHashAndPassword([]byte(account.Password), []byte(currentPassword)) != nil {
+		return fmt.Errorf("the current password is wrong")
+	}
+	if currentPassword == newPassword {
+		return fmt.Errorf("the new password must differ from the current one")
+	}
+	if err := utils.ValidatePassword(newPassword, account.Email); err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.accountRepo.SetPassword(userID, string(hash))
+}
+
+func (s *UserService) createUser(handle string, firstName string, lastName string, email string, password string, active bool, mustChangePassword bool) (uint, error) {
 	//the email and the handle need to be unique
 	hFound, err := s.repo.FindByHandle(handle)
 	if err != nil {
@@ -116,6 +147,7 @@ func (s *UserService) CreateUser(handle string, firstName string, lastName strin
 	}
 
 	account := models.NewUserAccount(role, email, password)
+	account.MustChangePassword = mustChangePassword
 
 	err = s.accountRepo.Create(account)
 	if err != nil {

@@ -48,11 +48,20 @@ func (f *fakeAccounts) Create(a *models.UserAccount) error {
 	return nil
 }
 
-type fakeDevelopers struct{ repositories.DeveloperRepository }
+type fakeDevelopers struct {
+	repositories.DeveloperRepository
+	handles map[string]bool
+}
 
-func (f *fakeDevelopers) FindByHandle(string) (*models.Developer, error) { return nil, nil }
+func (f *fakeDevelopers) FindByHandle(h string) (*models.Developer, error) {
+	if f.handles[h] {
+		return &models.Developer{Handle: h}, nil
+	}
+	return nil, nil
+}
 func (f *fakeDevelopers) Create(d *models.Developer) error {
-	d.ID = 1
+	d.ID = uint(len(f.handles) + 1)
+	f.handles[d.Handle] = true
 	return nil
 }
 
@@ -73,7 +82,9 @@ func (f *fakeRoles) FindByID(id uint) (*models.UserRole, error) {
 func (f *fakeRoles) Update(*models.UserRole) error { return nil }
 func (f *fakeRoles) Initialize() error             { return nil }
 
-type fakePermissions struct{ repositories.UserPermissionRepository }
+type fakePermissions struct {
+	repositories.UserPermissionRepository
+}
 
 func (f *fakePermissions) FindByValue(v string) (*models.UserPermission, error) {
 	return &models.UserPermission{Value: v}, nil
@@ -112,13 +123,13 @@ func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *en
 		models.Maintainer.String(): {Model: gorm.Model{ID: 2}, Name: models.Maintainer.String()},
 		models.Admin.String():      {Model: gorm.Model{ID: 3}, Name: models.Admin.String()},
 	}}
-	userService := services.NewUserService(&fakeDevelopers{}, accounts, &fakePermissions{}, roles, p)
+	userService := services.NewUserService(&fakeDevelopers{handles: map[string]bool{}}, accounts, &fakePermissions{}, roles, p)
 	role.Permissions = userService.GetRolePermissions(models.User)
 	if err := userService.Initialize(); err != nil {
 		t.Fatalf("user service: %v", err)
 	}
 
-	authService := services.NewAuthService(accounts, &fakeDevelopers{}, userService, p)
+	authService := services.NewAuthService(accounts, &fakeDevelopers{handles: map[string]bool{}}, userService, p)
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	mw := middleware.NewAuthMiddleware(userService)
 
@@ -131,6 +142,7 @@ func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *en
 	api.GET("/protected", mw.AuthMiddleware(authService.GetJWTSecret()),
 		mw.PreAuthorize(mw.HasPermissions([]models.UserPermissionTypeDef{models.CreateMyModule})),
 		func(c *gin.Context) { c.Status(http.StatusOK) })
+	addAccountRoutes(api, authHandler, handlers.NewSuperviseHandler(userService), mw, authService.GetJWTSecret())
 	return &env{r: r, accounts: accounts}
 }
 

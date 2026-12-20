@@ -110,6 +110,11 @@ Registration is closed and no users are seeded. At startup, when no admin accoun
 (the password follows the normal minimum length). When an admin exists the variables are ignored; when they
 are unset and no admin exists the server starts and logs one line naming them. Values are never logged.
 
+An admin then creates developer accounts with `POST /api/supervise/create/developer` (JSON `email`, `handle`,
+`firstName`, `lastName`, `temporaryPassword`; 201, 409 when the email or handle is used). Until the developer
+changes the password with `POST /api/auth/change-password` (JSON `currentPassword`, `newPassword`, bearer token
+from login), every other authenticated route answers 403 `{"error":"password change required"}`.
+
 ## Development conventions
 
 - Keep handlers minimal — delegate business logic to `internal/services`.
