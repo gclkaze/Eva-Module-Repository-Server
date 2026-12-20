@@ -22,6 +22,8 @@ package services
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
@@ -32,6 +34,12 @@ import (
 	"github.com/magiconair/properties"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// JWTSecretEnv names the environment variable that holds the JWT signing secret.
+const JWTSecretEnv = "MODREPO_JWT_SECRET"
+
+// MinJWTSecretLength is the shortest secret the server accepts.
+const MinJWTSecretLength = 32
 
 type AuthService struct {
 	p         *properties.Properties
@@ -47,10 +55,20 @@ type AuthService struct {
 	userService *UserService
 }
 
+// JWTSecretFromEnv returns the JWT signing secret, or an error naming the variable (never the value)
+// when it is unset or too short.
+func JWTSecretFromEnv() (string, error) {
+	secret := os.Getenv(JWTSecretEnv)
+	if len(secret) < MinJWTSecretLength {
+		return "", fmt.Errorf("%s must be set to a secret of at least %d characters", JWTSecretEnv, MinJWTSecretLength)
+	}
+	return secret, nil
+}
+
 func NewAuthService(usersRepo repositories.UserAccountRepository,
-	devRepo repositories.DeveloperRepository, userService *UserService, p *properties.Properties) *AuthService {
+	devRepo repositories.DeveloperRepository, userService *UserService, p *properties.Properties, secret string) *AuthService {
 	auth := &AuthService{p: p}
-	auth.jwtSecret = p.GetString("jwt_secret", "")
+	auth.jwtSecret = secret
 	auth.logger = runtime.CreateLogger(p)
 	auth.accessTokenTTL = p.GetDuration("access_token_ttl", 15) * time.Hour
 	auth.refreshTokenTTL = p.GetDuration("refresh_token_ttl", 7*24) * time.Hour

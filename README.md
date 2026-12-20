@@ -99,7 +99,17 @@ Configuration is loaded from `internal/config/application.properties` by default
 - `release_folder` : base path where release artifacts are saved.
 - `dev_folder` : developer-specific storage (for local/dev flows).
 - `server_port` : HTTP server listen port.
-- JWT and logging settings: secret, expiry, log level.
+- JWT and logging settings: expiry, log level (`access_token_ttl`, `refresh_token_ttl`, `debug`).
+
+The JWT signing secret is not in the properties file. The server reads it from the environment variable
+`MODREPO_JWT_SECRET` and refuses to start if it is unset or shorter than 32 characters. At deploy time a person
+generates it once and stores it with the deployment's other secrets, for example:
+
+```
+openssl rand -base64 48
+```
+
+Set the printed value as `MODREPO_JWT_SECRET` for the server process. Never commit it. Changing it signs every user out.
 
 Test and helper functions support initializing config with an explicit properties map or path (see `cmd/server` test helpers).
 
