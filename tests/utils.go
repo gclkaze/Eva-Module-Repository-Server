@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/gclkaze/evamodulerepositoryserver/cmd/server"
@@ -60,10 +61,12 @@ func writeTestProperties() (string, error) {
 	if !strings.Contains(os.Getenv("MODREPO_DB_NAME"), "_test") {
 		return "", fmt.Errorf("MODREPO_DB_NAME must contain _test")
 	}
-	testTempDir, err = os.MkdirTemp("", "modrepo-tests-")
+	dir, err := os.MkdirTemp("", "modrepo-tests-")
 	if err != nil {
 		return "", err
 	}
+	// forward slashes: the properties format treats a backslash as an escape
+	testTempDir = filepath.ToSlash(dir)
 	overrides := map[string]string{
 		"db_hostname":    os.Getenv("MODREPO_DB_HOST"),
 		"db_port":        os.Getenv("MODREPO_DB_PORT"),
