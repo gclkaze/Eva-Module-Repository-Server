@@ -235,8 +235,8 @@ func TestDeleteOneModuleKeepsTheOwnerLinkOfTheOthers(t *testing.T) {
 		t.Fatalf("the developer's owner link was removed with the deleted module %d, the kept module %d has none", deletedID, keptID)
 	}
 
-	//and it can be updated and suggested
-	rec = ModuleUpdate(keptID, title2, repr2, tags2, description2, filePath2, resp, t, TheTestServer.GetRouter())
+	//and it can be updated (update checks the handle rule: 3-20 characters, no spaces) and suggested
+	rec = ModuleUpdate(keptID, title2, "keptmodule", tags2, description2, filePath2, resp, t, TheTestServer.GetRouter())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update of the kept module: got %d want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
