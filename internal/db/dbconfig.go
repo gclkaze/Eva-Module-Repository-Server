@@ -23,6 +23,7 @@ package db
 import (
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/magiconair/properties"
 )
@@ -41,16 +42,43 @@ func NewEvaModuleRepositoryDatabaseConfig() *EvaModuleRepositoryDatabaseConfig {
 	return inst
 }
 
+// envOr returns the environment variable, or fallback when it is not set.
+func envOr(key string, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// LoadFromProperties reads the database settings. MODREPO_DB_HOST, MODREPO_DB_PORT, MODREPO_DB_NAME,
+// MODREPO_DB_USER and MODREPO_DB_PASSWORD (named as the other EVA services' ORG_DB_*) take the place of
+// the properties db_hostname, db_port, db_name, db_username and db_password when they are set.
 func (c *EvaModuleRepositoryDatabaseConfig) LoadFromProperties(p *properties.Properties) error {
 	c.port = p.GetInt("db_port", 0)
-	c.host = p.GetString("db_hostname", "")
-	c.dbName = p.GetString("db_name", "")
+	if v := os.Getenv("MODREPO_DB_PORT"); v != "" {
+		port, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("MODREPO_DB_PORT is not a number")
+		}
+		c.port = port
+	}
+	c.host = envOr("MODREPO_DB_HOST", p.GetString("db_hostname", ""))
+	c.dbName = envOr("MODREPO_DB_NAME", p.GetString("db_name", ""))
+	if c.host == "" {
+		return fmt.Errorf("db host wasn't set (MODREPO_DB_HOST)")
+	}
+	if c.dbName == "" {
+		return fmt.Errorf("db name wasn't set (MODREPO_DB_NAME)")
+	}
 
 	username := ""
 	pwd := ""
 	readFromEnv := p.GetBool("db_read_creds_from_env", false)
 
-	if readFromEnv {
+	if os.Getenv("MODREPO_DB_USER") != "" || os.Getenv("MODREPO_DB_PASSWORD") != "" {
+		username = os.Getenv("MODREPO_DB_USER")
+		pwd = os.Getenv("MODREPO_DB_PASSWORD")
+	} else if readFromEnv {
 		usernameEnvVariableKey := p.GetString("db_username_env", "")
 		pwdEnvVariableKey := p.GetString("db_password_env", "")
 
