@@ -768,17 +768,13 @@ func (s *ModuleService) CreateAndGetKeywordsTx(tx *gorm.DB, tags []string) ([]mo
 	return keywords, nil
 }
 
-func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string) ([]dto.ModuleDTO, error) {
-	if len(nameTokens) == 0 && len(descrTokens) == 0 && len(tags) == 0 {
-		return nil, fmt.Errorf("no search criteria provided")
-	}
-
-	results, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags)
+func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int) ([]dto.ModuleDTO, int64, error) {
+	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	var dtos []dto.ModuleDTO
+	dtos := []dto.ModuleDTO{}
 	for i := range results {
 		releaseCNT, countErr := s.releaseService.GetReleaseAcceptedCountForModule(results[i].ID)
 		if countErr != nil {
@@ -787,7 +783,7 @@ func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []str
 		}
 		dtos = append(dtos, *dto.NewModuleDTOWithReleaseInformation(results[i], releaseCNT))
 	}
-	return dtos, err
+	return dtos, total, err
 }
 
 func (s ModuleService) GetUserModules(userID uint) ([]dto.ModuleEnrichedDTO, error) {
