@@ -80,7 +80,3 @@ func (s ModuleOwnershipService) FindDeveloperModuleOwner(mo *models.ModuleOwner)
 	}
 	return res, nil
 }
-
-func (s ModuleOwnershipService) Delete(id uint) (bool, error) {
-	return s.devModuleOwnerRepo.Delete(id)
-}

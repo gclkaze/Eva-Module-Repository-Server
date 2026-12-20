@@ -678,9 +678,8 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 				s.logger.Errorf("module service", "couldn't remove module folder %s while removing module with ID %d ", modpath, modID)
 			}
 		}
-		//lets remove the dmo
-		return s.ownershipService.Delete(dmo.ID)
-
+		// the dmo (developer_module_owners) is one row per developer, shared by all their modules: keep it
+		return true, nil
 	}
 	return res, err
 }
