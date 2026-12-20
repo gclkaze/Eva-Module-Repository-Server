@@ -136,7 +136,7 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 
 	mod, err := h.service.GetModule(rel.ModuleID)
 	if err != nil {
-		return "", "", fmt.Errorf("couldn't find Release Module related to release %s", release)
+		return "", "", fmt.Errorf("couldn't find Release Module related to release %s %d", release, rel.ModuleID)
 	}
 
 	dest, err := h.service.ReleaseFile(mod, rel, filename)
