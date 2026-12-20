@@ -22,7 +22,7 @@ func InternalPort(publicPort string) (string, error) {
 }
 
 // NewInternalEngine is the engine of the internal port: every route needs the internal secret,
-// and the organization comes from X-Org-ID. The public engine never uses InternalAuth.
+// and the organization comes from the org header. The public engine never uses InternalAuth.
 func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin.Engine {
 	r := gin.Default()
 	api := r.Group(APIGroup)
