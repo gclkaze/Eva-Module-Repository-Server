@@ -27,6 +27,7 @@ import (
 	"path"
 
 	"github.com/gclkaze/evamodulerepositoryserver/cmd/server"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
 )
@@ -36,6 +37,7 @@ var OldUploadLimit int64
 
 func StartServer() *gin.Engine {
 	utils.PasswordQualityCheckDisabled = true
+	os.Setenv(services.JWTSecretEnv, "throwaway-test-secret-0123456789-abcdef")
 
 	TheTestServer = server.NewEvaModuleRepositoryServer()
 	currentPath, _ := os.Getwd()
