@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,7 +21,24 @@ import (
 type fakeModuleRepo struct {
 	repositories.ModuleRepository
 	modules []models.Module
+	updated []models.Module // modules saved through Update
 }
+
+type fakeKeywordRepo struct{ repositories.KeywordRepository }
+
+func (fakeKeywordRepo) FindByLabel(label string) (*models.Keyword, error) { return nil, nil }
+func (fakeKeywordRepo) Create(k *models.Keyword) error                    { return nil }
+
+type fakeDevOwnerRepo struct{ repositories.DeveloperModuleOwnerRepository }
+
+func (fakeDevOwnerRepo) FindByDevAndModOwner(mo *models.ModuleOwner) (*models.DeveloperModuleOwner, error) {
+	return &models.DeveloperModuleOwner{}, nil
+}
+
+// fakeAccountRepo knows no user, so every user has no permissions and the module owner check decides.
+type fakeAccountRepo struct{ repositories.UserAccountRepository }
+
+func (fakeAccountRepo) GetByID(id uint) (*models.UserAccount, error) { return nil, nil }
 
 func (f *fakeModuleRepo) FindByID(id uint, preload bool) (*models.Module, error) {
 	for i := range f.modules {
@@ -38,6 +56,13 @@ func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string) (*models.Mo
 		}
 	}
 	return nil, nil
+}
+
+func (f *fakeModuleRepo) ReprExistsExcept(id uint, repr string) (bool, error) { return false, nil }
+
+func (f *fakeModuleRepo) Update(mod *models.Module) error {
+	f.updated = append(f.updated, *mod)
+	return nil
 }
 
 func (f *fakeModuleRepo) GetAuthorAndDownloads(moduleID uint) (string, uint64, error) {
@@ -118,6 +143,10 @@ func (fakeStatusRepo) GetStatus(t repositories.ReleaseStatusTypeDef) (*models.Mo
 
 // testRouter serves the public read routes of routes/router.go.
 func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease) *gin.Engine {
+	return testRouterWith(t, &fakeModuleRepo{modules: mods}, rels)
+}
+
+func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleRelease) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
@@ -126,8 +155,9 @@ func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease)
 	p.Set("release_folder", t.TempDir())
 	p.Set("dev_folder", "dev")
 
-	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, nil, nil, p, nil)
-	moduleService, err := services.NewModuleService(&fakeModuleRepo{modules: mods}, nil, p, nil, nil, releaseService)
+	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
+	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, nil, userService, p, nil)
+	moduleService, err := services.NewModuleService(modRepo, userService, p, services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{}), fakeKeywordRepo{}, releaseService)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +169,14 @@ func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease)
 	api := r.Group("/api")
 	api.GET("/modules/:id", moduleHandler.FindByID)
 	api.GET("/modules/info", moduleHandler.GetModuleInfo)
-	api.GET("/modules/latest", moduleHandler.GetLatestVersions)
+	// the latest-versions route is registered by name so this file also compiles on the commit before it existed
+	if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
+		api.GET("/modules/latest", m.Interface().(func(*gin.Context)))
+	}
+	api.POST("/modules/update", func(c *gin.Context) {
+		c.Set("userId", uint(5)) // the module owner
+		moduleHandler.Update(c)
+	})
 	api.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
 	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
 	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
@@ -151,6 +188,7 @@ func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease)
 func testModule(id uint, repoName string) models.Module {
 	m := models.Module{Title: repoName, Repr: repoName, Description: "d", RepoName: repoName}
 	m.ID = id
+	m.Owner = models.ModuleOwner{EntityID: 5, Type: models.ModuleOwnerType{Label: "Dev"}}
 	return m
 }
 
