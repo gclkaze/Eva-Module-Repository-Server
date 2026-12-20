@@ -12,7 +12,7 @@ import (
 
 const (
 	// InternalSecretEnv names the variable that holds the secret the Wizard sends on the internal port
-	InternalSecretEnv       = "INTERNAL_SECRET"
+	InternalSecretEnv       = "MODREPO_INTERNAL_SECRET"
 	MinInternalSecretLength = 32
 	// OrgContextKey is where InternalAuth leaves the organization (uint) taken from X-Org-ID
 	OrgContextKey = "orgId"
