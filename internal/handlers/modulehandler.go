@@ -101,7 +101,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 const maxLatestNames = 100
 
-// GetLatestVersions answers GET /api/modules/latest?names=a,b,c with {"latest":[...]}.
+// GetLatestVersions answers GET /api/modules/latest?names=a,b,c with {result, value: {"latest":[...]}, message}.
 func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 	var names []string
 	seen := map[string]bool{}
@@ -126,7 +126,7 @@ func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the latest versions"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"latest": latest})
+	c.JSON(http.StatusOK, utils.OkWithMessage(gin.H{"latest": latest}, "Latest versions retrieved successfully"))
 }
 
 func (h *ModuleHandler) Delete(c *gin.Context) {

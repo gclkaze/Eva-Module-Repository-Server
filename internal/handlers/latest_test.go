@@ -23,7 +23,10 @@ func TestLatestVersionsRoute(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("status %d, want 200", code)
 	}
-	list := body["latest"].([]any)
+	if body["result"] != true {
+		t.Errorf("result = %v, want true (usual envelope)", body["result"])
+	}
+	list := body["value"].(map[string]any)["latest"].([]any)
 	if len(list) != 2 {
 		t.Fatalf("got %d entries %v, want alpha and beta only", len(list), list)
 	}
@@ -38,17 +41,13 @@ func TestLatestVersionsRoute(t *testing.T) {
 	if b := byName["beta"]; b["version"] != "v0.2.0" || b["releaseId"] != float64(4) {
 		t.Errorf("beta = %v, want version v0.2.0, releaseId 4", b)
 	}
-
-	if _, ok := body["result"]; ok {
-		t.Errorf("body is wrapped in result/value, want the bare {\"latest\":[...]}")
-	}
 }
 
 func TestLatestVersionsRouteChecksNames(t *testing.T) {
 	r := testRouter(t, nil, nil)
 
-	if code, _ := get(t, r, "/api/modules/latest"); code != 400 {
-		t.Errorf("no names: status %d, want 400", code)
+	if code, body := get(t, r, "/api/modules/latest"); code != 400 || body["result"] != false {
+		t.Errorf("no names: status %d body %v, want 400 and the error envelope", code, body)
 	}
 
 	var names []string
@@ -60,7 +59,7 @@ func TestLatestVersionsRouteChecksNames(t *testing.T) {
 	}
 
 	code, body := get(t, r, "/api/modules/latest?names=unknown")
-	if code != 200 || len(body["latest"].([]any)) != 0 {
+	if code != 200 || len(body["value"].(map[string]any)["latest"].([]any)) != 0 {
 		t.Errorf("unknown name: status %d body %v, want 200 and an empty list", code, body)
 	}
 }
