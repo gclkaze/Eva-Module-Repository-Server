@@ -24,7 +24,6 @@ package repositories
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
@@ -233,78 +232,22 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string) ([]models.Module, error) {
 	var results []models.Module
 
-	whereTitleClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("title", nameTags)
-	whereReprClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("repr", tags)
-	whereDescriptionClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("description", descrTags)
-
 	accepted, err := r.statusRepo.GetStatus(Accepted)
 	if err != nil {
 		return nil, err
 	}
-
 	if accepted == nil {
 		return nil, fmt.Errorf("couldn't find accepted release status in the storage")
 	}
 	acceptedReleaseConditionQueryPart := fmt.Sprintf("(SELECT COUNT(*) FROM module_releases WHERE module_releases.module_id = modules.id AND module_releases.status_id = %d) > 0", accepted.ID)
 
-	var queries []string
-	if whereTitleClause != "" {
-		queries = append(queries, whereTitleClause)
-	}
-	if whereReprClause != "" {
-		queries = append(queries, whereReprClause)
-	}
-	if whereDescriptionClause != "" {
-		queries = append(queries, whereDescriptionClause)
-	}
-
-	whereQuery := strings.Join(queries, "OR ")
+	whereQuery, args := utils.BuildSearchWhere(utils.SplitWords(nameTags), utils.SplitWords(descrTags), utils.SplitWords(tags))
 	if whereQuery != "" {
 		whereQuery = fmt.Sprintf("( %s ) AND %s", whereQuery, acceptedReleaseConditionQueryPart)
 	} else {
 		whereQuery = acceptedReleaseConditionQueryPart
 	}
 
-	err = r.db.
-		Where(whereQuery).Preload("Keywords").
-		Find(&results).Error
-
-	if err != nil {
-		return results, err
-	}
-	whereKeywordsClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("keywords.label", tags)
-	selection := "modules.id, modules.repr, modules.title, modules.description,modules.repo_name "
-	var taggedResults []models.Module
-
-	//need also to be accepted & to have releases, at least one accepted release
-	if results != nil && whereKeywordsClause != "" {
-		if len(results) != 0 {
-			var ids []uint
-			for i := 0; i < len(results); i++ {
-				ids = append(ids, results[i].ID)
-			}
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND modules.id NOT IN ? AND %s", selection, whereKeywordsClause, acceptedReleaseConditionQueryPart)
-			r.db.Raw(q, ids).Scan(&taggedResults)
-
-		} else {
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND %s ", selection, whereKeywordsClause, acceptedReleaseConditionQueryPart)
-			r.db.Raw(q).Scan(&taggedResults)
-		}
-		//will fetch the tags here
-
-		for i := range taggedResults {
-			err = r.db.
-				Model(&taggedResults[i]).
-				Association("Keywords").
-				Find(&taggedResults[i].Keywords)
-			if err != nil {
-				continue
-				//return err
-			}
-		}
-
-	}
-
-	results = append(results, taggedResults...)
-	return results, nil
+	err = r.db.Where(whereQuery, args...).Preload("Keywords").Find(&results).Error
+	return results, err
 }
