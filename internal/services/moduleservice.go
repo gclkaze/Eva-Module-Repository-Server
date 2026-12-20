@@ -171,7 +171,10 @@ func (s *ModuleService) CreateModule(userID uint, title string, descr string, re
 	}
 
 	//the module needs to get first an id then save it under the path of the user + id
-	labels := strings.Split(tags, ",")
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return 0, err
+	}
 	keywords, err := s.CreateAndGetKeywords(labels)
 	if err != nil {
 		return 0, err
@@ -305,7 +308,10 @@ func (s *ModuleService) CreateModuleTx(
 			}
 		}
 
-		labels := strings.Split(tags, ",")
+		labels, err := utils.ParseTags(tags)
+		if err != nil {
+			return err
+		}
 		keywords, err := s.CreateAndGetKeywordsTx(tx, labels)
 		if err != nil {
 			return err
@@ -389,7 +395,10 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 		}
 	}
 
-	labels := strings.Split(tags, ",")
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return 0, err
+	}
 	keywords, err := s.CreateAndGetKeywords(labels)
 	if err != nil {
 		return 0, err
@@ -490,23 +499,14 @@ func (s *ModuleService) SuggestUserModuleRelease(userID uint, modID uint, versio
 }
 
 func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, mod *models.Module) ([]models.Keyword, error) {
-	var err error
-	var keywords []models.Keyword
-	tags = strings.TrimSpace(tags)
-
-	//the user issued tags
-	if tags != "" {
-		labels := strings.Split(tags, ",")
-		labels = utils.UniqueLowercaseTokens(labels)
-		err = utils.ValidateTags(labels)
-		if err != nil {
-			return nil, err
-		}
-		//we create these tags
-		keywords, err = s.CreateAndGetKeywords(labels)
-		if err != nil {
-			return nil, err
-		}
+	//the user issued tags, we create them
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return nil, err
+	}
+	keywords, err := s.CreateAndGetKeywords(labels)
+	if err != nil {
+		return nil, err
 	}
 
 	if shouldInheritTags {
