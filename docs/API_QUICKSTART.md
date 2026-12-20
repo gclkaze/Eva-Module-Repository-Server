@@ -13,7 +13,7 @@ This file summarizes the HTTP API grouped by route and provides quick `curl` exa
 Example: login
 
 ```bash
-curl -X POST http://localhost:8080/api/auth/login \
+curl -X POST http://localhost:8110/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"alice","password":"s3cret"}'
 # Response contains access token (JWT)
@@ -34,7 +34,7 @@ Example: create/upload module (multipart)
 
 ```bash
 # First obtain JWT from /api/auth/login, then use it in Authorization header
-curl -X POST http://localhost:8080/api/modules/upload \
+curl -X POST http://localhost:8110/api/modules/upload \
   -H "Authorization: Bearer $JWT" \
   -F "metadata=@module.json;type=application/json" \
   -F "file=@artifact.zip;type=application/zip"
@@ -43,7 +43,7 @@ curl -X POST http://localhost:8080/api/modules/upload \
 Example: search modules by tags
 
 ```bash
-curl "http://localhost:8080/api/modules/search?tag=parser&tag=example"
+curl "http://localhost:8110/api/modules/search?tag=parser&tag=example"
 ```
 
 ---
@@ -59,7 +59,7 @@ curl "http://localhost:8080/api/modules/search?tag=parser&tag=example"
 Example: list releases for module
 
 ```bash
-curl http://localhost:8080/api/releases/123
+curl http://localhost:8110/api/releases/123
 ```
 
 ---
@@ -71,7 +71,7 @@ curl http://localhost:8080/api/releases/123
 Example: download release
 
 ```bash
-curl -L -o myrelease.zip http://localhost:8080/api/download/release/456
+curl -L -o myrelease.zip http://localhost:8110/api/download/release/456
 ```
 
 ---
@@ -91,7 +91,7 @@ All supervise endpoints require Auth + appropriate permission checks.
 Example: accept a pending release (supervisor)
 
 ```bash
-curl -X POST http://localhost:8080/api/supervise/accept/release/456 \
+curl -X POST http://localhost:8110/api/supervise/accept/release/456 \
   -H "Authorization: Bearer $SUPERVISOR_JWT"
 ```
 
