@@ -242,7 +242,7 @@ func TestUserRefreshBannedUser(t *testing.T) {
 	adminLogin := AdminLogin(t)
 
 	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
+	pwd := "thisisapass123"
 	u := createTestUser(t, email, pwd, strings.ToLower(t.Name()))
 
 	w := UserLoginRaw(email, pwd, t, TheTestServer.GetRouter())
