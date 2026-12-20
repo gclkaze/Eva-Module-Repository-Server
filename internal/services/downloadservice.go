@@ -138,11 +138,11 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 	}
 	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion)
 	if err != nil {
-		return "", "", fmt.Errorf("couldn't find Module Release %s", release)
+		return "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
 
 	if rel.Status.Label != repositories.Accepted.String() {
-		return "", "", fmt.Errorf("no ACCEPTED release found with name %s", release)
+		return "", "", fmt.Errorf("no ACCEPTED release found with name %s: %w", release, utils.ErrNotFound)
 	}
 
 	mod, err := h.service.GetModule(rel.ModuleID)
@@ -189,12 +189,12 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 	}
 	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion)
 	if err != nil {
-		return false, "", "", fmt.Errorf("couldn't find Module Release %s", release)
+		return false, "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
 
 	if !userCanGetAnyRelease && rel.CreatorID != userID {
 		if rel.Status.Label != repositories.Accepted.String() {
-			return false, "", "", fmt.Errorf("no ACCEPTED release found with name %s", release)
+			return false, "", "", fmt.Errorf("no ACCEPTED release found with name %s: %w", release, utils.ErrNotFound)
 		}
 	}
 

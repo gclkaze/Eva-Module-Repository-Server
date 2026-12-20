@@ -90,7 +90,7 @@ func (h *DownloadHandler) AuthUserDownloadSpecificRelease(c *gin.Context) {
 	}
 	isItTmp, dest, filename, err := h.service.AuthUserDownloadSpecificRelease(userID, release)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, err.Error()))
+		c.JSON(utils.StatusFor(err), utils.Err(err, err.Error()))
 		return
 	}
 
@@ -128,7 +128,7 @@ func (h *DownloadHandler) DownloadPublicRelease(c *gin.Context) {
 	//no token attached, thus the release needs to be on ACCEPT STATUS
 	dest, filename, err := h.service.DownloadPublicRelease(release)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, err.Error()))
+		c.JSON(utils.StatusFor(err), utils.Err(err, err.Error()))
 		return
 	}
 

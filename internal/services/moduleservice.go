@@ -560,7 +560,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 		return nil, err
 	}
 	if theModule == nil {
-		return nil, fmt.Errorf("no module found with name %s", moduleName)
+		return nil, fmt.Errorf("no module found with name %s: %w", moduleName, utils.ErrNotFound)
 	}
 	if err = s.setAuthorAndDownloads(theModule); err != nil {
 		return nil, err
@@ -573,7 +573,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 			return nil, err
 		}
 		if theRelease == nil {
-			return nil, fmt.Errorf("no release found with version %s@%s", moduleName, releaseName)
+			return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, releaseName, utils.ErrNotFound)
 		}
 		return dto.NewModuleEnrichedDTO(theModule, []models.ModuleRelease{*theRelease}), nil
 	}
@@ -584,7 +584,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 		return nil, err
 	}
 	if theRelease == nil {
-		return nil, fmt.Errorf("no release found with version %s@%s", moduleName, releaseName)
+		return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, releaseName, utils.ErrNotFound)
 	}
 
 	return dto.NewModuleEnrichedDTO(theModule, []models.ModuleRelease{*theRelease}), nil
@@ -601,7 +601,7 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 		return nil, err
 	}
 	if theModule == nil {
-		return nil, fmt.Errorf("no module found with name %s", moduleName)
+		return nil, fmt.Errorf("no module found with name %s: %w", moduleName, utils.ErrNotFound)
 	}
 	if err = s.setAuthorAndDownloads(theModule); err != nil {
 		return nil, err
@@ -614,7 +614,7 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 		return nil, error
 	}
 	if len(moduleReleases) == 0 {
-		return nil, fmt.Errorf("the module with id %d has no accepted releases", id)
+		return nil, fmt.Errorf("the module with id %d has no accepted releases: %w", id, utils.ErrNotFound)
 	}
 	res := dto.NewModuleEnrichedDTO(theModule, moduleReleases)
 	return res, error

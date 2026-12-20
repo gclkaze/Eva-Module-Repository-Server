@@ -52,6 +52,10 @@ func (h *ModuleHandler) FindByID(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
 		return
 	}
+	if module == nil {
+		c.JSON(http.StatusNotFound, utils.ErrWithSimpleMessage("Module not found"))
+		return
+	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(module, "Module information retrieved successfully"))
 }
 
@@ -79,7 +83,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 		var module *dto.ModuleEnrichedDTO
 		module, err = h.service.GetModuleInfo(name)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
+			c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module"))
 			return
 		}
 		c.JSON(http.StatusOK, utils.OkWithMessage(module, "Module information retrieved successfully"))
@@ -88,7 +92,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module and release "+name))
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module and release "+name))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(releaseDTO, "Module release information retrieved successfully"))

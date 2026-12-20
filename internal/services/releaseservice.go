@@ -313,7 +313,22 @@ func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint) (*dto.Release
 	return res, error
 }
 
+// requireModule answers ErrNotFound for an unknown module id
+func (s *ReleaseService) requireModule(id uint) error {
+	m, err := s.moduleService.repo.FindByID(id, false)
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		return fmt.Errorf("no module with id %d: %w", id, utils.ErrNotFound)
+	}
+	return nil
+}
+
 func (s *ReleaseService) GetModuleReleases(id uint) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id); err != nil {
+		return nil, err
+	}
 	results, error := s.repo.GetModuleReleases(id)
 	if error != nil {
 		return nil, error
@@ -355,6 +370,9 @@ func (s *ReleaseService) GetModuleReleaseIds(id uint) ([]uint, error) {
 }
 
 func (s *ReleaseService) SearchByKeywords(id uint, tags []string) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id); err != nil {
+		return nil, err
+	}
 	results, error := s.repo.SearchModuleReleasesByTags(id, tags)
 	if error != nil {
 		return nil, error
@@ -538,7 +556,7 @@ func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*
 	}
 
 	if m == nil {
-		return nil, fmt.Errorf("couldn't find module %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find module %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 
 	theRelease, err := s.repo.GetModuleReleaseByVersion(m.ID, version)
@@ -547,7 +565,7 @@ func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*
 	}
 
 	if theRelease == nil {
-		return nil, fmt.Errorf("couldn't find the module release %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find the module release %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 	return dto.NewReleaseDTO(*theRelease), nil
 }
@@ -559,7 +577,7 @@ func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) 
 	}
 
 	if m == nil {
-		return nil, fmt.Errorf("couldn't find module %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find module %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 
 	if version == "latest" {
@@ -569,7 +587,7 @@ func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) 
 			return nil, err
 		}
 		if theRelease == nil {
-			return nil, fmt.Errorf("no release found with version %s@%s", moduleName, version)
+			return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, version, utils.ErrNotFound)
 		}
 		return theRelease, nil
 	}
@@ -580,7 +598,7 @@ func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) 
 	}
 
 	if theRelease == nil {
-		return nil, fmt.Errorf("couldn't find the module release %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find the module release %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 	return theRelease, nil
 }
@@ -592,7 +610,7 @@ func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string,
 	}
 
 	if m == nil {
-		return nil, fmt.Errorf("couldn't find module %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find module %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 
 	if version == "latest" {
@@ -602,7 +620,7 @@ func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string,
 			return nil, err
 		}
 		if theRelease == nil {
-			return nil, fmt.Errorf("no release found with version %s@%s", moduleName, version)
+			return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, version, utils.ErrNotFound)
 		}
 		return theRelease, nil
 	}
@@ -613,7 +631,7 @@ func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string,
 	}
 
 	if theRelease == nil {
-		return nil, fmt.Errorf("couldn't find the module release %s@%s", moduleName, version)
+		return nil, fmt.Errorf("couldn't find the module release %s@%s: %w", moduleName, version, utils.ErrNotFound)
 	}
 	return theRelease, nil
 }
