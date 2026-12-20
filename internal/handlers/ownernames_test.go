@@ -67,7 +67,7 @@ func TestNewReleaseLandsUnderTheOwnerSegment(t *testing.T) {
 func download(t *testing.T, files map[string]string) (int, string) {
 	t.Helper()
 	repo := &fakeModuleRepo{modules: []models.Module{testModule(1, "alpha")}}
-	r := testRouterWith(t, repo, []models.ModuleRelease{testRelease(1, 1, "1.0.0", true)})
+	r := testRouterWith(t, repo, []models.ModuleRelease{testRelease(1, 1, "v1.0.0", true)})
 	for name, content := range files {
 		path := filepath.Join(repo.releaseFolder, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -85,7 +85,7 @@ func download(t *testing.T, files map[string]string) (int, string) {
 
 // a release made before the owner segment (<repo>/<version>) is still served
 func TestOldLayoutReleaseIsStillServed(t *testing.T) {
-	code, body := download(t, map[string]string{"alpha/1.0.0/dist.tar.gz": "old layout"})
+	code, body := download(t, map[string]string{"alpha/v1.0.0/dist.tar.gz": "old layout"})
 	if code != http.StatusOK || body != "old layout" {
 		t.Errorf("download of an old-layout release: status %d body %q, want 200 \"old layout\"", code, body)
 	}
@@ -93,8 +93,8 @@ func TestOldLayoutReleaseIsStillServed(t *testing.T) {
 
 func TestOwnerLayoutIsPreferredOverTheOldOne(t *testing.T) {
 	code, body := download(t, map[string]string{
-		"alpha/1.0.0/dist.tar.gz":         "old layout",
-		"owner-3/alpha/1.0.0/dist.tar.gz": "owner layout",
+		"alpha/v1.0.0/dist.tar.gz":         "old layout",
+		"owner-3/alpha/v1.0.0/dist.tar.gz": "owner layout",
 	})
 	if code != http.StatusOK || body != "owner layout" {
 		t.Errorf("download with both layouts present: status %d body %q, want 200 \"owner layout\"", code, body)
