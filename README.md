@@ -135,7 +135,7 @@ This section summarizes the HTTP API grouped by route and provides quick `curl` 
 
 - `POST /api/auth/login` — `AuthHandler.Login` — obtain JWT
 - `POST /api/auth/refresh` — `AuthHandler.Refresh` — refresh token
-- `POST /api/auth/register` — `AuthHandler.Register` — create account
+- `POST /api/auth/register` — `AuthHandler.Register` — closed, always answers 403 (accounts are created by an administrator)
 
 Example: login
 

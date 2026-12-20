@@ -238,7 +238,11 @@ func (s *UserService) Initialize() error {
 func (s *UserService) initializeDefaultUsers() error {
 	var users []*dto.UserAccountDTO
 
-	defaultPassword := s.p.GetString("default_password", "thisisapass")
+	// only the test properties set default_password; production seeds no users
+	defaultPassword := s.p.GetString("default_password", "")
+	if defaultPassword == "" {
+		return nil
+	}
 	users = append(users, dto.NewUserAccountDTO(1, "gclkaze", "gcl", "kaze", "gclkaze@gmail.com", defaultPassword, true, models.Admin.String()))
 	users = append(users, dto.NewUserAccountDTO(2, "mdor", "michail", "dorgiakis", "michail.dorgiakis@gmail.com", defaultPassword, true, models.User.String()))
 
