@@ -62,7 +62,15 @@ func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string) (*models.Mo
 	return nil, nil
 }
 
-func (f *fakeModuleRepo) ReprExistsExcept(id uint, repr string) (bool, error) { return false, nil }
+// ReprExistsExcept answers like the repository: another module of the same owner has the repr.
+func (f *fakeModuleRepo) ReprExistsExcept(ownerID uint, id uint, repr string) (bool, error) {
+	for i := range f.modules {
+		if f.modules[i].OwnerID == ownerID && f.modules[i].Repr == repr && f.modules[i].ID != id {
+			return true, nil
+		}
+	}
+	return false, nil
+}
 
 func (f *fakeModuleRepo) Update(mod *models.Module) error {
 	f.updated = append(f.updated, *mod)
@@ -218,7 +226,9 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 func testModule(id uint, repoName string) models.Module {
 	m := models.Module{Title: repoName, Repr: repoName, Description: "d", RepoName: repoName}
 	m.ID = id
+	m.OwnerID = 3
 	m.Owner = models.ModuleOwner{EntityID: 5, Type: models.ModuleOwnerType{Label: "Dev"}}
+	m.Owner.ID = 3
 	return m
 }
 

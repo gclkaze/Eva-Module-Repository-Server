@@ -119,6 +119,13 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		return fmt.Errorf("the database schema is not up to date and could not be migrated: %s", err.Error())
 	}
 
+	// module names are unique per owner (idx_module_owner_repr, made by AutoMigrate); AutoMigrate does not drop the old database-wide index
+	if db.db.Migrator().HasIndex(&models.Module{}, "idx_module_repr") {
+		if err := db.db.Migrator().DropIndex(&models.Module{}, "idx_module_repr"); err != nil {
+			return fmt.Errorf("could not drop the old module name index idx_module_repr: %s", err.Error())
+		}
+	}
+
 	db.initializeRepositories()
 	error = db.initializeData()
 	return error

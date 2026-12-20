@@ -27,9 +27,9 @@ import (
 type Module struct {
 	gorm.Model
 	Title       string      `json:"title"`
-	Repr        string      `gorm:"type:varchar(50);uniqueIndex:idx_module_repr" json:"repr"`
+	Repr        string      `gorm:"type:varchar(50);uniqueIndex:idx_module_owner_repr,priority:2" json:"repr"`
 	Description string      `json:"description"`
-	OwnerID     uint        `json:"owner_id"`
+	OwnerID     uint        `gorm:"uniqueIndex:idx_module_owner_repr,priority:1" json:"owner_id"`
 	Owner       ModuleOwner `gorm:"foreignKey:OwnerID"`
 	RepoName    string      `json:"repoName"`
 

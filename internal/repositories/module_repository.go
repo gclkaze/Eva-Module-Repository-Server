@@ -43,8 +43,9 @@ type ModuleRepository interface {
 	Delete(id uint) (bool, error)
 	GetDB() *gorm.DB
 	GetMaxID() (uint, error)
-	ReprExists(repr string) (bool, error)
-	ReprExistsExcept(id uint, repr string) (bool, error)
+	// the module name (repr) is unique per owner
+	ReprExists(ownerID uint, repr string) (bool, error)
+	ReprExistsExcept(ownerID uint, id uint, repr string) (bool, error)
 
 	FindByOwner(owner *models.ModuleOwner) ([]models.Module, error)
 
@@ -175,9 +176,9 @@ func (r moduleRepository) GetMaxID() (uint, error) {
 	return maxID, err
 }
 
-func (r moduleRepository) ReprExists(repr string) (bool, error) {
+func (r moduleRepository) ReprExists(ownerID uint, repr string) (bool, error) {
 	var m models.Module
-	err := r.db.Where("repr = ?", repr).First(&m).Error
+	err := r.db.Where("owner_id = ? AND repr = ?", ownerID, repr).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}
@@ -188,9 +189,9 @@ func (r moduleRepository) ReprExists(repr string) (bool, error) {
 	return true, nil
 }
 
-func (r moduleRepository) ReprExistsExcept(id uint, repr string) (bool, error) {
+func (r moduleRepository) ReprExistsExcept(ownerID uint, id uint, repr string) (bool, error) {
 	var m models.Module
-	err := r.db.Where("repr = ? AND id != ?", repr, id).First(&m).Error
+	err := r.db.Where("owner_id = ? AND repr = ? AND id != ?", ownerID, repr, id).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil
 	}

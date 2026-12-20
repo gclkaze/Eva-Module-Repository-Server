@@ -105,13 +105,14 @@ func (s ReleaseService) GetRelease(id uint) (*models.ModuleRelease, error) {
 }
 
 func (s ReleaseService) GetReleaseFolder(rel *models.ModuleRelease) (string, error) {
-	mod, err := s.moduleService.FindByID(rel.ModuleID)
+	mod, err := s.moduleService.GetModule(rel.ModuleID)
 	if err != nil {
 		return "", err
 	}
-	pname := utils.GetRepoName(mod.Repr)
-	path := fmt.Sprintf("%s/%s/%s", s.moduleService.releaseFolder, pname, rel.Version)
-	return path, nil
+	if mod == nil {
+		return "", fmt.Errorf("no module found with id %d: %w", rel.ModuleID, utils.ErrNotFound)
+	}
+	return s.moduleService.GetReleaseBasePathWithVersion(mod, rel.Version), nil
 }
 
 func (s ReleaseService) GetModuleReleaseByVersion(id uint, version string) (*models.ModuleRelease, error) {

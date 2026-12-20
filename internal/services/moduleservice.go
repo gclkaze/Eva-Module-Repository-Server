@@ -47,7 +47,7 @@ type ModuleService struct {
 	moduleFolder  string
 	releaseFolder string
 	devFolder     string
-	// releaseStore holds the release files, named <repo name>/<version>/<file>
+	// releaseStore holds the release files, named <owner segment>/<repo name>/<version>/<file>
 	releaseStore *evastorage.Local
 
 	logger logger.ILogger
@@ -118,30 +118,28 @@ func (s ModuleService) GetDevPath(dev *models.Developer) string {
 	return path
 }
 
-func (s ModuleService) GetReleasePath(mod *models.Module, release *models.ModuleRelease) string {
-	mName := utils.GetRepoName(mod.Repr)
-	path := fmt.Sprintf("%s/%s", s.releaseFolder, mName)
-	return path
+// releaseModuleName is the store name of a module's release folder: <owner segment>/<repo name>.
+// Module names are unique per owner, so the owner segment keeps two owners' modules of one name apart.
+func releaseModuleName(mod *models.Module) string {
+	return fmt.Sprintf("owner-%d/%s", mod.OwnerID, utils.GetRepoName(mod.Repr))
 }
 
 func (s ModuleService) GetReleaseBasePath(mod *models.Module) string {
-	mName := utils.GetRepoName(mod.Repr)
-	path := fmt.Sprintf("%s/%s", s.releaseFolder, mName)
-	return path
+	return fmt.Sprintf("%s/%s", s.releaseFolder, releaseModuleName(mod))
 }
 
-func (s ModuleService) GetReleaseBasePathWithName(name string) string {
-	path := fmt.Sprintf("%s/%s", s.releaseFolder, name)
-	return path
+func (s ModuleService) GetReleaseBasePathWithVersion(mod *models.Module, version string) string {
+	return fmt.Sprintf("%s/%s", s.GetReleaseBasePath(mod), version)
 }
 
-func (s ModuleService) GetReleaseBasePathWithNameAndVersion(name string, version string) string {
-	path := fmt.Sprintf("%s/%s/%s", s.releaseFolder, name, version)
-	return path
-}
-
-// releaseName is the store name of a release's folder; it is the same folder as before the store: <release_folder>/<repo name>/<version>.
+// releaseName is the store name of a release's folder: <owner segment>/<repo name>/<version>.
 func (s ModuleService) releaseName(mod *models.Module, release *models.ModuleRelease) string {
+	return releaseModuleName(mod) + "/" + release.Version
+}
+
+// legacyReleaseName is the folder of a release made before the owner segment: <repo name>/<version>.
+// Such releases are still served from there; they are never written, moved or removed here.
+func legacyReleaseName(mod *models.Module, release *models.ModuleRelease) string {
 	return utils.GetRepoName(mod.Repr) + "/" + release.Version
 }
 
@@ -149,100 +147,17 @@ func (s ModuleService) releaseName(mod *models.Module, release *models.ModuleRel
 func (s ModuleService) ReleaseFile(mod *models.Module, release *models.ModuleRelease, filename string) (string, error) {
 	name := s.releaseName(mod, release) + "/" + filename
 	if _, err := s.releaseStore.Stat(context.Background(), name); err != nil {
-		return "", err
+		legacy := legacyReleaseName(mod, release) + "/" + filename
+		if _, legacyErr := s.releaseStore.Stat(context.Background(), legacy); legacyErr != nil {
+			return "", err
+		}
+		name = legacy
 	}
 	return evastorage.LocalPath(s.releaseStore, name)
 }
 
-func (s *ModuleService) CreateModule(userID uint, title string, descr string, repr string, file *multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
-	if file == nil {
-		return 0, fmt.Errorf("no module file was provided")
-	}
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return 0, fmt.Errorf("the module title cannot be empty")
-	}
-
-	dev, err := s.developerService.FindByID(userID)
-	if err != nil {
-		return 0, err
-	}
-
-	//check if the folder of the user exists
-	devPath := s.GetDevPath(dev)
-	if !utils.FolderExists(devPath) {
-		err = utils.CreateFolder(devPath)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	//we need to make a module owner handle first to the developer
-	owner, err := s.ownershipService.CreateModuleOwner(models.Dev, dev.ID)
-	if err != nil {
-		return 0, err
-	}
-	dmo, err := s.ownershipService.CreateDeveloperModuleOwner(dev, owner)
-	if err != nil {
-		return 0, err
-	}
-
-	//the module needs to get first an id then save it under the path of the user + id
-	labels, err := utils.ParseTags(tags)
-	if err != nil {
-		return 0, err
-	}
-	keywords, err := s.CreateAndGetKeywords(labels)
-	if err != nil {
-		return 0, err
-	}
-
-	repr = strings.TrimSpace(repr)
-	if !utils.IsValidModuleName(repr) {
-		err = fmt.Errorf("the module handle %s should not contain strange characters and its length should be between 3 and 20 characters long", repr)
-		return 0, err
-	}
-	reprExists, err := s.ReprExists(repr)
-	if err != nil {
-		return 0, err
-	}
-
-	if reprExists {
-		err = fmt.Errorf("the module handle %s is already taken..use a different one", repr)
-		return 0, err
-	}
-	mod := models.NewModule(title, repr, descr, owner.ID, *owner, keywords, utils.GetRepoName(repr))
-	err = s.repo.Create(mod)
-	if err != nil {
-		return 0, err
-	}
-
-	modPath := s.GetModulePath(dmo, mod)
-	if utils.FolderExists(modPath) {
-		err = fmt.Errorf("module path exists %s", modPath)
-		return 0, err
-	}
-
-	utils.CreateFolder(modPath)
-	modPath = fmt.Sprintf("%s/%s", modPath, file.Filename)
-	if err := c.SaveUploadedFile(file, modPath); err != nil {
-		s.logger.Errorf("module_service", "%s", err)
-		return 0, err
-	}
-
-	return mod.ID, nil
-}
-
 func (s ModuleService) GetTheModulePath(mod *models.Module) {
 
-}
-
-func (s ModuleService) ReprExists(repr string) (bool, error) {
-	return s.repo.ReprExists(repr)
-}
-
-func (s ModuleService) ReprExistsExcept(id uint, repr string) (bool, error) {
-	return s.repo.ReprExistsExcept(id, repr)
 }
 
 func (s *ModuleService) CreateModuleTx(
@@ -278,14 +193,6 @@ func (s *ModuleService) CreateModuleTx(
 	if err := utils.IsValidDescription(descr); err != nil {
 		return 0, err
 	}
-	reprExists, errFileExists := s.ReprExists(repr)
-	if errFileExists != nil {
-		return 0, errFileExists
-	}
-	if reprExists {
-		return 0, fmt.Errorf("the module handle %s is already taken..use a different one", repr)
-	}
-
 	var (
 		mod     *models.Module
 		dev     *models.Developer
@@ -326,6 +233,15 @@ func (s *ModuleService) CreateModuleTx(
 			if err != nil {
 				return err
 			}
+		}
+
+		// the module name is unique per owner
+		reprExists, err := s.repo.ReprExists(owner.ID, repr)
+		if err != nil {
+			return err
+		}
+		if reprExists {
+			return fmt.Errorf("the module handle %s is already taken..use a different one", repr)
 		}
 
 		labels, err := utils.ParseTags(tags)
@@ -391,7 +307,10 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 	if !utils.IsValidModuleName(repr) {
 		return 0, fmt.Errorf("the module handle %s should not contain strange characters and its length should be between 3 and 20 characters long", repr)
 	}
-	reprExists, errReprExists := s.ReprExistsExcept(modID, repr)
+	if mod == nil {
+		return 0, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
+	}
+	reprExists, errReprExists := s.repo.ReprExistsExcept(mod.OwnerID, modID, repr)
 	if errReprExists != nil {
 		return 0, errReprExists
 	}
@@ -733,7 +652,7 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 
 		//does this module has any releases ?
 		//we need to remove also these
-		err = s.releaseStore.RemoveAll(context.Background(), utils.GetRepoName(mod.Repr))
+		err = s.releaseStore.RemoveAll(context.Background(), releaseModuleName(mod))
 		if err != nil {
 			s.logger.Errorf("module service", "couldn't remove the release files of module %d: %s", modID, err.Error())
 		}

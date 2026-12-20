@@ -343,10 +343,10 @@ func TestModuleDeletionOnMultipleVersions(t *testing.T) {
 	theModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(modID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[2])), true)
 
 	pass := GetDefaultUserPassword()
 	u, err := TheTestServer.GetBackend().GetUserService().GetFirstWithRole(models.User.String())
@@ -363,7 +363,7 @@ func TestModuleDeletionOnMultipleVersions(t *testing.T) {
 	assert.Equal(t, err == nil, true)
 	moduleFolder := TheTestServer.GetDeveloperModuleFolder(u.ID, modID)
 	assert.Equal(t, utils.FolderExists(moduleFolder), false)
-	assert.Equal(t, utils.FileExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), false)
+	assert.Equal(t, utils.FileExists(TheTestServer.GetReleaseBasePath(theModule)), false)
 }
 
 // module with multiple releases -> DELETE the Module :) By Admin
@@ -377,10 +377,10 @@ func TestModuleDeletionOnMultipleVersionsByAdmin(t *testing.T) {
 	theModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(modID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[2])), true)
 
 	u, err := TheTestServer.GetBackend().GetUserService().GetFirstWithRole(models.User.String())
 	assert.Equal(t, err == nil, true)
@@ -396,7 +396,7 @@ func TestModuleDeletionOnMultipleVersionsByAdmin(t *testing.T) {
 	assert.Equal(t, err == nil, true)
 	moduleFolder := TheTestServer.GetDeveloperModuleFolder(u.ID, modID)
 	assert.Equal(t, utils.FolderExists(moduleFolder), false)
-	assert.Equal(t, utils.FileExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), false)
+	assert.Equal(t, utils.FileExists(TheTestServer.GetReleaseBasePath(theModule)), false)
 }
 
 // module with multiple releases -> DELETE a single release
@@ -410,10 +410,10 @@ func TestModuleSingleReleaseDeletion(t *testing.T) {
 	theModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(modID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[2])), true)
 
 	pass := GetDefaultUserPassword()
 	u, err := TheTestServer.GetBackend().GetUserService().GetFirstWithRole(models.User.String())
@@ -456,10 +456,10 @@ func TestSingleReleaseDLTWithUnknownVersion(t *testing.T) {
 	theModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(modID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theModule, versions[2])), true)
 
 	pass := GetDefaultUserPassword()
 	u, err := TheTestServer.GetBackend().GetUserService().GetFirstWithRole(models.User.String())
@@ -498,17 +498,17 @@ func TestMultipleModulesSameVersions(t *testing.T) {
 	theFirstModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(firstModID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theFirstModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theFirstModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theFirstModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theFirstModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theFirstModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theFirstModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theFirstModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theFirstModule, versions[2])), true)
 
 	secondModID := NamedModuleVersionsCreated("second", versions, t)
 	theSecondModule, err := TheTestServer.GetBackend().GetModuleService().GetModule(secondModID)
 	assert.Equal(t, err == nil, true)
 
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithName(theFirstModule.Repr)), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theSecondModule.Repr, versions[0])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theSecondModule.Repr, versions[1])), true)
-	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithNameAndVersion(theSecondModule.Repr, versions[2])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePath(theFirstModule)), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theSecondModule, versions[0])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theSecondModule, versions[1])), true)
+	assert.Equal(t, utils.FolderExists(TheTestServer.GetReleaseBasePathWithVersion(theSecondModule, versions[2])), true)
 }
