@@ -620,6 +620,35 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 	return res, error
 }
 
+// GetLatestVersions answers the highest accepted semver of each named module; unknown names are left out.
+func (s *ModuleService) GetLatestVersions(names []string) ([]dto.LatestVersionDTO, error) {
+	latest := []dto.LatestVersionDTO{}
+	for _, name := range names {
+		theModule, err := s.repo.FindByNameOrReprNameOrRepoName(name)
+		if err != nil {
+			return nil, err
+		}
+		if theModule == nil {
+			continue
+		}
+		releases, err := s.releaseService.GetModuleAcceptedReleases(theModule.ID)
+		if err != nil {
+			return nil, err
+		}
+		var highest *models.ModuleRelease
+		for i := range releases {
+			if highest == nil || utils.CompareVersions(releases[i].Version, highest.Version) > 0 {
+				highest = &releases[i]
+			}
+		}
+		if highest == nil {
+			continue
+		}
+		latest = append(latest, dto.LatestVersionDTO{Name: theModule.RepoName, Version: highest.Version, ReleaseID: highest.ID, ReleasedAt: highest.ReleasedAt})
+	}
+	return latest, nil
+}
+
 func (s *ModuleService) GetMaxID() (uint, error) {
 	return s.repo.GetMaxID()
 }

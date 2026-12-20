@@ -32,6 +32,7 @@ const (
 	ModuleSearchEndpoint   = "/search"
 	GetUserModulesEndpoint = "/user"
 	ModuleGetInfoEndpoint  = "/info"
+	ModuleLatestEndpoint   = "/latest"
 	ModuleDeleteEndpoint   = "/delete"
 	ModuleUploadEndpoint   = "/upload"
 	ModuleUpdateEndpoint   = "/update"

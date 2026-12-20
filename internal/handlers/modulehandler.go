@@ -95,6 +95,36 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 }
 
+const maxLatestNames = 100
+
+// GetLatestVersions answers GET /api/modules/latest?names=a,b,c with {"latest":[...]}.
+func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
+	var names []string
+	seen := map[string]bool{}
+	for _, name := range strings.Split(c.Query("names"), ",") {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("names query parameter is required"))
+		return
+	}
+	if len(names) > maxLatestNames {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("too many names (max 100)"))
+		return
+	}
+
+	latest, err := h.service.GetLatestVersions(names)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the latest versions"))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"latest": latest})
+}
+
 func (h *ModuleHandler) Delete(c *gin.Context) {
 	id := c.PostForm("id")
 	userID := c.GetUint("userId")
