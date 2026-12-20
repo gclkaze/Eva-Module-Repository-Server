@@ -139,7 +139,7 @@ func (r *releaseRepository) Update(mr *models.ModuleRelease) error {
 
 func (r releaseRepository) GetModuleReleases(id uint) ([]models.ModuleRelease, error) {
 	var results []models.ModuleRelease
-	err := r.db.Preload("Status").Where("module_id = ? AND released_at IS NOT NULL", id).Order("released_at DESC").Find(&results).Error
+	err := r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("module_id = ? AND released_at IS NOT NULL", id).Order("released_at DESC").Find(&results).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -151,7 +151,7 @@ func (r releaseRepository) GetModuleReleases(id uint) ([]models.ModuleRelease, e
 
 func (r releaseRepository) GetAllModuleReleases(id uint) ([]models.ModuleRelease, error) {
 	var results []models.ModuleRelease
-	err := r.db.Preload("Status").Preload("Keywords").Where("module_id = ?", id).Order("created_at DESC").Find(&results).Error
+	err := r.db.Preload("Status").Preload("Keywords").Preload("Creator").Preload("Statistics").Where("module_id = ?", id).Order("created_at DESC").Find(&results).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -168,7 +168,7 @@ func (r releaseRepository) GetModuleReleaseByVersion(id uint, version string) (*
 	if version[0] == 'v' {
 		versionWithoutV = version[1:]
 	}
-	err := r.db.Preload("Status").Where("module_id = ? AND ( version = ? OR version = ? )", id, version, versionWithoutV).First(&result).Error
+	err := r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("module_id = ? AND ( version = ? OR version = ? )", id, version, versionWithoutV).First(&result).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -185,7 +185,7 @@ func (r releaseRepository) GetModuleReleaseByVersionAndStatus(id uint, version s
 	if version[0] == 'v' {
 		versionWithoutV = version[1:]
 	}
-	err := r.db.Where("module_id = ? AND ( version = ? OR version = ? ) AND status_id = ?", id, version, versionWithoutV, stID).First(&result).Error
+	err := r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("module_id = ? AND ( version = ? OR version = ? ) AND status_id = ?", id, version, versionWithoutV, stID).First(&result).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -197,7 +197,7 @@ func (r releaseRepository) GetModuleReleaseByVersionAndStatus(id uint, version s
 
 func (r releaseRepository) GetLastModuleRelease(id uint, stID uint) (*models.ModuleRelease, error) {
 	var results []models.ModuleRelease
-	err := r.db.Preload("Status").Where("module_id = ? AND status_id = ? AND released_at IS NOT NULL", id, stID).
+	err := r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("module_id = ? AND status_id = ? AND released_at IS NOT NULL", id, stID).
 		Find(&results).Error
 	if err != nil {
 		return nil, err
@@ -216,7 +216,7 @@ func (r releaseRepository) GetLastModuleRelease(id uint, stID uint) (*models.Mod
 
 func (r releaseRepository) GetLastModuleStatusIndependentRelease(id uint) (*models.ModuleRelease, error) {
 	var result models.ModuleRelease
-	err := r.db.Preload("Status").Where("module_id = ? AND released_at IS NOT NULL", id).
+	err := r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("module_id = ? AND released_at IS NOT NULL", id).
 		Order("released_at DESC").
 		First(&result).Error
 
@@ -256,7 +256,7 @@ func (r releaseRepository) FindByModuleIDAndVersionExceptOne(ID uint, modID uint
 
 func (r releaseRepository) GetModuleReleasesWithStatus(id uint, statusID uint) ([]models.ModuleRelease, error) {
 	var results []models.ModuleRelease
-	err := r.db.Where("module_id = ? AND status_id = ?", id, statusID).Order("released_at DESC").Find(&results).Error
+	err := r.db.Preload("Creator").Preload("Statistics").Where("module_id = ? AND status_id = ?", id, statusID).Order("released_at DESC").Find(&results).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -282,7 +282,7 @@ func (r releaseRepository) GetModuleReleaseWithStatus(id uint, releaseID uint, s
 
 func (r releaseRepository) GetModuleRelease(id uint, releaseID uint) (*models.ModuleRelease, error) {
 	var result models.ModuleRelease
-	err := r.db.Preload("Creator").Preload("Status").Where("module_id = ? AND id = ?", id, releaseID).First(&result).Error
+	err := r.db.Preload("Creator").Preload("Status").Preload("Statistics").Where("module_id = ? AND id = ?", id, releaseID).First(&result).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -321,17 +321,22 @@ func (r releaseRepository) CancelSuggestedModuleRelease(userID uint, id uint, re
 }
 
 func (r releaseRepository) SearchModuleReleasesByTags(id uint, tags []string) ([]models.ModuleRelease, error) {
-	var results []models.ModuleRelease
+	var ids []uint
 
 	whereKeywordsClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("keywords.label", tags)
-	selection := "module_releases.id, module_releases.version, module_releases.released_at, module_releases.description,module_releases.disk_size "
 
-	q := fmt.Sprintf("SELECT %s FROM module_releases LEFT JOIN release_keywords ON module_releases.id = release_keywords.module_release_id LEFT JOIN keywords ON keywords.id = release_keywords.keyword_id WHERE ( %s ) AND module_releases.module_id = ? AND module_releases.released_at IS NOT NULL ORDER BY released_at DESC", selection, whereKeywordsClause)
+	q := fmt.Sprintf("SELECT DISTINCT module_releases.id FROM module_releases LEFT JOIN release_keywords ON module_releases.id = release_keywords.module_release_id LEFT JOIN keywords ON keywords.id = release_keywords.keyword_id WHERE ( %s ) AND module_releases.module_id = ? AND module_releases.released_at IS NOT NULL", whereKeywordsClause)
 
-	err := r.db.Raw(q, id).Scan(&results).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	err := r.db.Raw(q, id).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
 		return nil, nil
 	}
+
+	var results []models.ModuleRelease
+	err = r.db.Preload("Status").Preload("Creator").Preload("Statistics").Where("id IN ?", ids).Order("released_at DESC").Find(&results).Error
 	if err != nil {
 		return nil, err
 	}

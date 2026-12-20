@@ -100,8 +100,8 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		return fmt.Errorf("failed to connect to database: %s ", error.Error())
 	}
 
-	// Auto migrate your models
-	db.db.AutoMigrate(
+	// Bring the schema up to date; a server whose schema is behind must not start
+	err := db.db.AutoMigrate(
 		&models.ModuleReleaseStatus{},
 		&models.ModuleOwnerType{},
 		&models.ModuleOwner{},
@@ -115,6 +115,9 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
 	)
+	if err != nil {
+		return fmt.Errorf("the database schema is not up to date and could not be migrated: %s", err.Error())
+	}
 
 	db.initializeRepositories()
 	error = db.initializeData()

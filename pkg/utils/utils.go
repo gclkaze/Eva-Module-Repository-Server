@@ -215,6 +215,30 @@ func IsValidVersion(v string) bool {
 	return semver.IsValid("v" + v)
 }
 
+// CompareVersions orders two semver strings, with or without the leading 'v'.
+func CompareVersions(a, b string) int {
+	if !strings.HasPrefix(a, "v") {
+		a = "v" + a
+	}
+	if !strings.HasPrefix(b, "v") {
+		b = "v" + b
+	}
+	return semver.Compare(a, b)
+}
+
+// ParseTags turns a comma separated tag list into validated lowercase unique tags.
+func ParseTags(tags string) ([]string, error) {
+	tags = strings.TrimSpace(tags)
+	if tags == "" {
+		return nil, nil
+	}
+	labels := UniqueLowercaseTokens(strings.Split(tags, ","))
+	if err := ValidateTags(labels); err != nil {
+		return nil, err
+	}
+	return labels, nil
+}
+
 func GetRepoName(input string) string {
 	return slug.Make(input)
 }

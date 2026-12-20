@@ -84,6 +84,8 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		modules.GET("/:id", router.moduleHandler.FindByID)                     // GET /api/modules/:id
 		modules.GET(ModuleGetInfoEndpoint, router.moduleHandler.GetModuleInfo) // GET /api/modules/:id
 
+		modules.GET(ModuleLatestEndpoint, router.moduleHandler.GetLatestVersions) // GET /api/modules/latest?names=a,b
+
 		//modules.GET(ModuleSearchEndpoint, router.moduleHandler.SearchModulesByTags)
 		modules.GET(ModuleSearchEndpoint, router.moduleHandler.SearchModulesByComponents)
 

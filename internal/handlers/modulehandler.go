@@ -22,6 +22,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -52,6 +53,10 @@ func (h *ModuleHandler) FindByID(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
 		return
 	}
+	if module == nil {
+		c.JSON(http.StatusNotFound, utils.ErrWithSimpleMessage("Module not found"))
+		return
+	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(module, "Module information retrieved successfully"))
 }
 
@@ -79,7 +84,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 		var module *dto.ModuleEnrichedDTO
 		module, err = h.service.GetModuleInfo(name)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
+			c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module"))
 			return
 		}
 		c.JSON(http.StatusOK, utils.OkWithMessage(module, "Module information retrieved successfully"))
@@ -88,11 +93,41 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module and release "+name))
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module and release "+name))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(releaseDTO, "Module release information retrieved successfully"))
 
+}
+
+const maxLatestNames = 100
+
+// GetLatestVersions answers GET /api/modules/latest?names=a,b,c with {result, value: {"latest":[...]}, message}.
+func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
+	var names []string
+	seen := map[string]bool{}
+	for _, name := range strings.Split(c.Query("names"), ",") {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("names query parameter is required"))
+		return
+	}
+	if len(names) > maxLatestNames {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("too many names (max 100)"))
+		return
+	}
+
+	latest, err := h.service.GetLatestVersions(names)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the latest versions"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(gin.H{"latest": latest}, "Latest versions retrieved successfully"))
 }
 
 func (h *ModuleHandler) Delete(c *gin.Context) {
@@ -211,6 +246,10 @@ func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
 	}
 
 	id, err := h.service.SuggestUserModuleRelease(userID, modIDUint, version, releaseDescription, tags, shouldInheritTags)
+	if errors.Is(err, services.ErrVersionAccepted) {
+		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't suggest module release"))
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't suggest module release"))
 		return

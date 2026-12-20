@@ -180,26 +180,26 @@ func CopyDir(src, dst string) error {
 }
 
 func CreateTarGz(src, dstFile string) error {
+	outFile, err := os.Create(filepath.Clean(dstFile))
+	if err != nil {
+		return err
+	}
+	defer outFile.Close()
+	return WriteTarGz(src, outFile)
+}
+
+// WriteTarGz writes the folder src as a tar.gz to w. The archive is complete when it returns.
+func WriteTarGz(src string, w io.Writer) error {
 	if !FolderExists(src) {
 		return fmt.Errorf("source folder %s does not exist", src)
 	}
 
 	src = filepath.Clean(src)
-	dstFile = filepath.Clean(dstFile)
 
-	outFile, err := os.Create(dstFile)
-	if err != nil {
-		return err
-	}
-	defer outFile.Close()
-
-	gzipWriter := gzip.NewWriter(outFile)
-	defer gzipWriter.Close()
-
+	gzipWriter := gzip.NewWriter(w)
 	tarWriter := tar.NewWriter(gzipWriter)
-	defer tarWriter.Close()
 
-	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -239,4 +239,11 @@ func CreateTarGz(src, dstFile string) error {
 		_, err = io.Copy(tarWriter, file)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	if err = tarWriter.Close(); err != nil {
+		return err
+	}
+	return gzipWriter.Close()
 }

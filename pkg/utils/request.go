@@ -21,9 +21,23 @@
 package utils
 
 import (
+	"errors"
+	"net/http"
+
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gin-gonic/gin"
 )
+
+// ErrNotFound is wrapped (%w) by service errors for an unknown module, release or name.
+var ErrNotFound = errors.New("not found")
+
+// StatusFor is the HTTP status of a failed read: 404 for ErrNotFound, 500 otherwise.
+func StatusFor(err error) int {
+	if errors.Is(err, ErrNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusInternalServerError
+}
 
 func Ok[T any](value T) models.RequestResult[T] {
 	return models.RequestResult[T]{

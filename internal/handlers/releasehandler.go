@@ -22,6 +22,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -94,6 +95,10 @@ func (h *ReleaseHandler) AcceptRelease(c *gin.Context) {
 	}
 
 	result, err := h.service.AcceptModuleRelease(userID, releaseIDUint)
+	if errors.Is(err, services.ErrVersionAccepted) {
+		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't accept module release"))
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't accept module release"))
 		return
@@ -293,6 +298,10 @@ func (h *ReleaseHandler) GetModuleRelease(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't get Module Release"))
 		return
 	}
+	if module == nil {
+		c.JSON(http.StatusNotFound, utils.ErrWithSimpleMessage("Release not found"))
+		return
+	}
 
 	c.JSON(http.StatusOK, utils.OkWithMessage(module, "Release information retrieved successfully"))
 }
@@ -308,7 +317,7 @@ func (h *ReleaseHandler) GetModuleReleases(c *gin.Context) {
 
 	module, err := h.service.GetModuleReleases(idUint)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't get Module Releases"))
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't get Module Releases"))
 		return
 	}
 
@@ -353,7 +362,7 @@ func (h *ReleaseHandler) GetModuleLatestRelease(c *gin.Context) {
 	}
 
 	if module == nil {
-		c.JSON(http.StatusInternalServerError, utils.ErrWithSimpleMessage(fmt.Sprintf("Couldn't find Module '%s'", name)))
+		c.JSON(http.StatusNotFound, utils.ErrWithSimpleMessage(fmt.Sprintf("Couldn't find Module '%s'", name)))
 		return
 	}
 
@@ -364,7 +373,7 @@ func (h *ReleaseHandler) GetModuleLatestRelease(c *gin.Context) {
 	}
 
 	if theRelease == nil {
-		c.JSON(http.StatusInternalServerError, utils.ErrWithSimpleMessage(fmt.Sprintf("Couldn't find Latest Module Release of Module:  '%s'", name)))
+		c.JSON(http.StatusNotFound, utils.ErrWithSimpleMessage(fmt.Sprintf("Couldn't find Latest Module Release of Module:  '%s'", name)))
 		return
 	}
 
@@ -389,7 +398,7 @@ func (h *ReleaseHandler) SearchByKeywords(c *gin.Context) {
 
 	releases, err := h.service.SearchByKeywords(idUint, tags)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't search Module Releases by tags"))
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't search Module Releases by tags"))
 		return
 	}
 

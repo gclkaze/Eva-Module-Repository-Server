@@ -32,9 +32,13 @@ type ReleaseDTO struct {
 	ReleasedAt  *time.Time `json:"released_at" binding:"required"`
 	Description string     `json:"description" binding:"required"`
 	DiskSize    int64      `json:"diskSize" binding:"required"`
+	Size        int64      `json:"size"`
+	Sha256      string     `json:"sha256"`
 
-	Status   string       `json:"status" binding:"required"`
-	Keywords []KeywordDTO `json:"keywords" binding:"required"`
+	Status       string       `json:"status" binding:"required"`
+	Keywords     []KeywordDTO `json:"keywords" binding:"required"`
+	AuthorHandle string       `json:"authorHandle"`
+	Downloads    uint64       `json:"downloads"`
 }
 
 func NewReleaseDTO(release models.ModuleRelease) *ReleaseDTO {
@@ -43,5 +47,10 @@ func NewReleaseDTO(release models.ModuleRelease) *ReleaseDTO {
 		keywordsdtos = append(keywordsdtos, *NewKeywordDTO(release.Keywords[i]))
 	}
 
-	return &ReleaseDTO{ID: release.ID, Version: release.Version, ReleasedAt: release.ReleasedAt, Description: release.Description, Keywords: keywordsdtos, DiskSize: release.DiskSize, Status: release.Status.Label}
+	var downloads uint64
+	if release.Statistics != nil {
+		downloads = release.Statistics.DownloadCount
+	}
+
+	return &ReleaseDTO{ID: release.ID, Version: release.Version, ReleasedAt: release.ReleasedAt, Description: release.Description, Keywords: keywordsdtos, DiskSize: release.DiskSize, Size: release.Size, Sha256: release.Sha256, Status: release.Status.Label, AuthorHandle: release.Creator.Handle, Downloads: downloads}
 }

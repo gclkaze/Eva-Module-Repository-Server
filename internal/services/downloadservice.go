@@ -22,7 +22,6 @@ package services
 
 import (
 	"fmt"
-	"path"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
@@ -61,13 +60,8 @@ func (h *DownloadService) DownloadRelease(releaseID uint) (string, string, error
 		return "", "", fmt.Errorf("couldn't find Release Module related to release id %d", releaseID)
 	}
 
-	dest := h.service.GetModuleReleasePath(mod, rel)
-	if !utils.FolderExists(dest) {
-		return "", "", fmt.Errorf("couldn't find Release Artifact related to release id %d", releaseID)
-	}
-
-	dest = path.Join(dest, filename)
-	if !utils.FileExists(dest) {
+	dest, err := h.service.ReleaseFile(mod, rel, filename)
+	if err != nil {
 		return "", "", fmt.Errorf("couldn't find Release Artifact related to release id %d", releaseID)
 	}
 	err = h.IncreaseDownloadCounter(rel)
@@ -91,13 +85,8 @@ func (h DownloadService) DownloadAnyRelease(releaseID uint) (string, string, err
 		return "", "", fmt.Errorf("couldn't find Release Module related to release id %d", releaseID)
 	}
 
-	dest := h.service.GetModuleReleasePath(mod, rel)
-	if !utils.FolderExists(dest) {
-		return "", "", fmt.Errorf("couldn't find Release Artifact related to release id %d", releaseID)
-	}
-
-	dest = path.Join(dest, filename)
-	if !utils.FileExists(dest) {
+	dest, err := h.service.ReleaseFile(mod, rel, filename)
+	if err != nil {
 		return "", "", fmt.Errorf("couldn't find Release Artifact related to release id %d", releaseID)
 	}
 
@@ -138,11 +127,11 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 	}
 	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion)
 	if err != nil {
-		return "", "", fmt.Errorf("couldn't find Module Release %s", release)
+		return "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
 
 	if rel.Status.Label != repositories.Accepted.String() {
-		return "", "", fmt.Errorf("no ACCEPTED release found with name %s", release)
+		return "", "", fmt.Errorf("no ACCEPTED release found with name %s: %w", release, utils.ErrNotFound)
 	}
 
 	mod, err := h.service.GetModule(rel.ModuleID)
@@ -150,13 +139,8 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 		return "", "", fmt.Errorf("couldn't find Release Module related to release %s %d", release, rel.ModuleID)
 	}
 
-	dest := h.service.GetModuleReleasePath(mod, rel)
-	if !utils.FolderExists(dest) {
-		return "", "", fmt.Errorf("couldn't find Release Artifact related to release %s", release)
-	}
-
-	dest = path.Join(dest, filename)
-	if !utils.FileExists(dest) {
+	dest, err := h.service.ReleaseFile(mod, rel, filename)
+	if err != nil {
 		return "", "", fmt.Errorf("couldn't find Release Artifact related to release %s", release)
 	}
 	err = h.IncreaseDownloadCounter(rel)
@@ -189,12 +173,12 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 	}
 	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion)
 	if err != nil {
-		return false, "", "", fmt.Errorf("couldn't find Module Release %s", release)
+		return false, "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
 
 	if !userCanGetAnyRelease && rel.CreatorID != userID {
 		if rel.Status.Label != repositories.Accepted.String() {
-			return false, "", "", fmt.Errorf("no ACCEPTED release found with name %s", release)
+			return false, "", "", fmt.Errorf("no ACCEPTED release found with name %s: %w", release, utils.ErrNotFound)
 		}
 	}
 
@@ -222,16 +206,11 @@ func (h DownloadService) RetrieveTarball(mod *models.Module, rel *models.ModuleR
 		return true, theDest, filename, nil
 	}
 
-	dest := h.service.GetModuleReleasePath(mod, rel)
-	if !utils.FolderExists(dest) {
+	dest, err := h.service.ReleaseFile(mod, rel, filename)
+	if err != nil {
 		return false, "", "", fmt.Errorf("couldn't find Release Artifact related to release %s", release)
 	}
-
-	dest = path.Join(dest, filename)
-	if !utils.FileExists(dest) {
-		return false, "", "", fmt.Errorf("couldn't find Release Artifact related to release %s", release)
-	}
-	err := h.IncreaseDownloadCounter(rel)
+	err = h.IncreaseDownloadCounter(rel)
 	if err != nil {
 		h.service.logger.Errorf("download service", "couldn't increase the download counter for release %s, got error %s", release, err.Error())
 	}

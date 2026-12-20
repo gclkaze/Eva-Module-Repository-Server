@@ -22,11 +22,13 @@
 package services
 
 import (
+	"context"
 	"fmt"
 	"mime/multipart"
 	"path/filepath"
 	"strings"
 
+	evastorage "github.com/gclkaze/eva-storage"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
@@ -45,6 +47,8 @@ type ModuleService struct {
 	moduleFolder  string
 	releaseFolder string
 	devFolder     string
+	// releaseStore holds the release files, named <repo name>/<version>/<file>
+	releaseStore *evastorage.Local
 
 	logger logger.ILogger
 
@@ -80,9 +84,15 @@ func NewModuleService(repo repositories.ModuleRepository, dev *UserService, p *p
 		utils.CreateFolder(releaseFolder)
 	}
 
+	releaseStore, err := evastorage.NewLocal(releaseFolder)
+	if err != nil {
+		return nil, err
+	}
+
 	mod := &ModuleService{repo: repo}
 	mod.moduleFolder = moduleFolder
 	mod.releaseFolder = releaseFolder
+	mod.releaseStore = releaseStore
 	mod.devFolder = devFolder
 	mod.developerService = dev
 	mod.keyword = keywordRepo
@@ -130,11 +140,18 @@ func (s ModuleService) GetReleaseBasePathWithNameAndVersion(name string, version
 	return path
 }
 
-func (s ModuleService) GetModuleReleasePath(mod *models.Module, release *models.ModuleRelease) string {
-	devPath := s.GetReleasePath(mod, release)
-	version := release.Version
-	path := fmt.Sprintf("%s/%s", devPath, version)
-	return path
+// releaseName is the store name of a release's folder; it is the same folder as before the store: <release_folder>/<repo name>/<version>.
+func (s ModuleService) releaseName(mod *models.Module, release *models.ModuleRelease) string {
+	return utils.GetRepoName(mod.Repr) + "/" + release.Version
+}
+
+// ReleaseFile is the local path of a file of a release, or an error when the release has no such file.
+func (s ModuleService) ReleaseFile(mod *models.Module, release *models.ModuleRelease, filename string) (string, error) {
+	name := s.releaseName(mod, release) + "/" + filename
+	if _, err := s.releaseStore.Stat(context.Background(), name); err != nil {
+		return "", err
+	}
+	return evastorage.LocalPath(s.releaseStore, name)
 }
 
 func (s *ModuleService) CreateModule(userID uint, title string, descr string, repr string, file *multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
@@ -171,7 +188,10 @@ func (s *ModuleService) CreateModule(userID uint, title string, descr string, re
 	}
 
 	//the module needs to get first an id then save it under the path of the user + id
-	labels := strings.Split(tags, ",")
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return 0, err
+	}
 	keywords, err := s.CreateAndGetKeywords(labels)
 	if err != nil {
 		return 0, err
@@ -305,7 +325,10 @@ func (s *ModuleService) CreateModuleTx(
 			}
 		}
 
-		labels := strings.Split(tags, ",")
+		labels, err := utils.ParseTags(tags)
+		if err != nil {
+			return err
+		}
 		keywords, err := s.CreateAndGetKeywordsTx(tx, labels)
 		if err != nil {
 			return err
@@ -389,7 +412,10 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 		}
 	}
 
-	labels := strings.Split(tags, ",")
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return 0, err
+	}
 	keywords, err := s.CreateAndGetKeywords(labels)
 	if err != nil {
 		return 0, err
@@ -490,23 +516,14 @@ func (s *ModuleService) SuggestUserModuleRelease(userID uint, modID uint, versio
 }
 
 func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, mod *models.Module) ([]models.Keyword, error) {
-	var err error
-	var keywords []models.Keyword
-	tags = strings.TrimSpace(tags)
-
-	//the user issued tags
-	if tags != "" {
-		labels := strings.Split(tags, ",")
-		labels = utils.UniqueLowercaseTokens(labels)
-		err = utils.ValidateTags(labels)
-		if err != nil {
-			return nil, err
-		}
-		//we create these tags
-		keywords, err = s.CreateAndGetKeywords(labels)
-		if err != nil {
-			return nil, err
-		}
+	//the user issued tags, we create them
+	labels, err := utils.ParseTags(tags)
+	if err != nil {
+		return nil, err
+	}
+	keywords, err := s.CreateAndGetKeywords(labels)
+	if err != nil {
+		return nil, err
 	}
 
 	if shouldInheritTags {
@@ -518,6 +535,13 @@ func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, m
 
 }
 
+// setAuthorAndDownloads fills the public shape fields that are not stored on the module
+func (s *ModuleService) setAuthorAndDownloads(mod *models.Module) error {
+	var err error
+	mod.AuthorHandle, mod.Downloads, err = s.repo.GetAuthorAndDownloads(mod.ID)
+	return err
+}
+
 func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
 	result, error := s.repo.FindByID(id, false)
 	if error != nil {
@@ -525,6 +549,9 @@ func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
 	}
 	if result == nil {
 		return nil, nil
+	}
+	if err := s.setAuthorAndDownloads(result); err != nil {
+		return nil, err
 	}
 	res := dto.NewModuleDTO(*result)
 	return res, error
@@ -550,7 +577,10 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 		return nil, err
 	}
 	if theModule == nil {
-		return nil, fmt.Errorf("no module found with name %s", moduleName)
+		return nil, fmt.Errorf("no module found with name %s: %w", moduleName, utils.ErrNotFound)
+	}
+	if err = s.setAuthorAndDownloads(theModule); err != nil {
+		return nil, err
 	}
 
 	if releaseName == "latest" {
@@ -560,7 +590,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 			return nil, err
 		}
 		if theRelease == nil {
-			return nil, fmt.Errorf("no release found with version %s@%s", moduleName, releaseName)
+			return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, releaseName, utils.ErrNotFound)
 		}
 		return dto.NewModuleEnrichedDTO(theModule, []models.ModuleRelease{*theRelease}), nil
 	}
@@ -571,7 +601,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 		return nil, err
 	}
 	if theRelease == nil {
-		return nil, fmt.Errorf("no release found with version %s@%s", moduleName, releaseName)
+		return nil, fmt.Errorf("no release found with version %s@%s: %w", moduleName, releaseName, utils.ErrNotFound)
 	}
 
 	return dto.NewModuleEnrichedDTO(theModule, []models.ModuleRelease{*theRelease}), nil
@@ -588,7 +618,10 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 		return nil, err
 	}
 	if theModule == nil {
-		return nil, fmt.Errorf("no module found with name %s", moduleName)
+		return nil, fmt.Errorf("no module found with name %s: %w", moduleName, utils.ErrNotFound)
+	}
+	if err = s.setAuthorAndDownloads(theModule); err != nil {
+		return nil, err
 	}
 
 	//the module should have at least one ACCEPTED release so thus it is available in the REPOSITORY List
@@ -598,10 +631,39 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 		return nil, error
 	}
 	if len(moduleReleases) == 0 {
-		return nil, fmt.Errorf("the module with id %d has no accepted releases", id)
+		return nil, fmt.Errorf("the module with id %d has no accepted releases: %w", id, utils.ErrNotFound)
 	}
 	res := dto.NewModuleEnrichedDTO(theModule, moduleReleases)
 	return res, error
+}
+
+// GetLatestVersions answers the highest accepted semver of each named module; unknown names are left out.
+func (s *ModuleService) GetLatestVersions(names []string) ([]dto.LatestVersionDTO, error) {
+	latest := []dto.LatestVersionDTO{}
+	for _, name := range names {
+		theModule, err := s.repo.FindByNameOrReprNameOrRepoName(name)
+		if err != nil {
+			return nil, err
+		}
+		if theModule == nil {
+			continue
+		}
+		releases, err := s.releaseService.GetModuleAcceptedReleases(theModule.ID)
+		if err != nil {
+			return nil, err
+		}
+		var highest *models.ModuleRelease
+		for i := range releases {
+			if highest == nil || utils.CompareVersions(releases[i].Version, highest.Version) > 0 {
+				highest = &releases[i]
+			}
+		}
+		if highest == nil {
+			continue
+		}
+		latest = append(latest, dto.LatestVersionDTO{Name: theModule.RepoName, Version: highest.Version, ReleaseID: highest.ID, ReleasedAt: highest.ReleasedAt})
+	}
+	return latest, nil
 }
 
 func (s *ModuleService) GetMaxID() (uint, error) {
@@ -668,12 +730,9 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 
 		//does this module has any releases ?
 		//we need to remove also these
-		modpath := s.GetReleaseBasePath(mod)
-		if utils.FolderExists(modpath) {
-			err = utils.RemoveFolder(modpath)
-			if err != nil {
-				s.logger.Errorf("module service", "couldn't remove module folder %s while removing module with ID %d ", modpath, modID)
-			}
+		err = s.releaseStore.RemoveAll(context.Background(), utils.GetRepoName(mod.Repr))
+		if err != nil {
+			s.logger.Errorf("module service", "couldn't remove the release files of module %d: %s", modID, err.Error())
 		}
 		//lets remove the dmo
 		return s.ownershipService.Delete(dmo.ID)
@@ -727,6 +786,9 @@ func (s *ModuleService) SearchByKeywords(tags []string) ([]dto.ModuleDTO, error)
 	}
 	var dtos []dto.ModuleDTO
 	for i := 0; i < len(results); i++ {
+		if err := s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dtos = append(dtos, *dto.NewModuleDTO(results[i]))
 	}
 	return dtos, error
@@ -781,6 +843,9 @@ func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []str
 			s.logger.Errorf("module service", "error while counting accepted releases for the modules %s", countErr.Error())
 			continue
 		}
+		if err = s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dtos = append(dtos, *dto.NewModuleDTOWithReleaseInformation(results[i], releaseCNT))
 	}
 	return dtos, total, err
@@ -813,6 +878,9 @@ func (s ModuleService) GetUserModules(userID uint) ([]dto.ModuleEnrichedDTO, err
 		/*		if theReleases == nil {
 				continue
 			}*/
+		if err = s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dto := dto.NewModuleEnrichedDTOWithReleaseDTO(&results[i], theReleases)
 		dtos = append(dtos, *dto)
 	}
