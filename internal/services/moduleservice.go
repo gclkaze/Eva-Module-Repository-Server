@@ -293,13 +293,16 @@ func (s *ModuleService) CreateModuleTx(
 			if err != nil {
 				return err
 			}
-
-			dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
+		} else {
+			dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
 			if err != nil {
 				return err
 			}
-		} else {
-			dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
+		}
+		// deleting a module removes the developer's dmo link but keeps the owner (deleteModule),
+		// so an existing owner can have no dmo: create it again
+		if dmo == nil {
+			dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
 			if err != nil {
 				return err
 			}
