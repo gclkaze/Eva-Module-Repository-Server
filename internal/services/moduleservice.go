@@ -844,7 +844,7 @@ func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []str
 			continue
 		}
 		if err = s.setAuthorAndDownloads(&results[i]); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		dtos = append(dtos, *dto.NewModuleDTOWithReleaseInformation(results[i], releaseCNT))
 	}
