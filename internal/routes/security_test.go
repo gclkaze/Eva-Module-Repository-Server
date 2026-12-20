@@ -1,0 +1,197 @@
+package routes_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gclkaze/evamodulerepositoryserver/internal/handlers"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/middleware"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/routes"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
+	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/magiconair/properties"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+)
+
+// in-memory stand-ins for the repositories; the handlers, services and middleware are the real ones
+type fakeAccounts struct {
+	repositories.UserAccountRepository
+	byEmail map[string]*models.UserAccount
+	byID    map[uint]*models.UserAccount
+}
+
+func (f *fakeAccounts) FindByEmail(email string) (*models.UserAccount, error) {
+	return f.byEmail[email], nil
+}
+func (f *fakeAccounts) FindByID(id uint) (*models.UserAccount, error) { return f.byID[id], nil }
+func (f *fakeAccounts) GetByID(id uint) (*models.UserAccount, error)  { return f.byID[id], nil }
+func (f *fakeAccounts) Create(a *models.UserAccount) error {
+	a.ID = uint(len(f.byID) + 1)
+	f.byID[a.ID] = a
+	f.byEmail[a.Email] = a
+	return nil
+}
+
+type fakeDevelopers struct{ repositories.DeveloperRepository }
+
+func (f *fakeDevelopers) FindByHandle(string) (*models.Developer, error) { return nil, nil }
+func (f *fakeDevelopers) Create(d *models.Developer) error {
+	d.ID = 1
+	return nil
+}
+
+type fakeRoles struct {
+	repositories.UserRoleRepository
+	role *models.UserRole
+}
+
+func (f *fakeRoles) FindByValue(string) (*models.UserRole, error) { return f.role, nil }
+func (f *fakeRoles) FindByID(uint) (*models.UserRole, error)      { return f.role, nil }
+func (f *fakeRoles) Update(*models.UserRole) error                { return nil }
+func (f *fakeRoles) Initialize() error                            { return nil }
+
+type fakePermissions struct{ repositories.UserPermissionRepository }
+
+func (f *fakePermissions) FindByValue(v string) (*models.UserPermission, error) {
+	return &models.UserPermission{Value: v}, nil
+}
+func (f *fakePermissions) Initialize() error { return nil }
+
+const testSecret = "unit-test-signing-key"
+const userEmail = "someone@example.com"
+const userPassword = "a-test-password"
+
+type env struct {
+	r        *gin.Engine
+	accounts *fakeAccounts
+}
+
+// newEnv wires the real auth routes plus one protected route the way router.go does
+func newEnv(t *testing.T, props map[string]string) *env {
+	gin.SetMode(gin.TestMode)
+	props["jwt_secret"] = testSecret
+	p := properties.LoadMap(props)
+
+	accounts := &fakeAccounts{byEmail: map[string]*models.UserAccount{}, byID: map[uint]*models.UserAccount{}}
+	role := &models.UserRole{Model: gorm.Model{ID: 1}, Name: models.User.String()}
+	userService := services.NewUserService(&fakeDevelopers{}, accounts, &fakePermissions{}, &fakeRoles{role: role}, p)
+	role.Permissions = userService.GetRolePermissions(models.User)
+	if err := userService.Initialize(); err != nil {
+		t.Fatalf("user service: %v", err)
+	}
+
+	authService := services.NewAuthService(accounts, &fakeDevelopers{}, userService, p)
+	authHandler := handlers.NewAuthHandler(authService, userService)
+	mw := middleware.NewAuthMiddleware(userService)
+
+	r := gin.New()
+	api := r.Group(routes.APIGroup)
+	auth := api.Group(routes.AuthGroup)
+	auth.POST(routes.LoginEndpoint, authHandler.Login)
+	auth.POST(routes.RefreshEndpoint, authHandler.Refresh)
+	auth.POST(routes.RegisterEndpoint, authHandler.Register)
+	api.GET("/protected", mw.AuthMiddleware(authService.GetJWTSecret()),
+		mw.PreAuthorize(mw.HasPermissions([]models.UserPermissionTypeDef{models.CreateMyModule})),
+		func(c *gin.Context) { c.Status(http.StatusOK) })
+	return &env{r: r, accounts: accounts}
+}
+
+func (e *env) addUser(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(userPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.accounts.Create(&models.UserAccount{Email: userEmail, Password: string(hash), RoleID: 1, UserRole: models.UserRole{Name: models.User.String()}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) post(path string, body any) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest(http.MethodPost, path, bytes.NewBuffer(b))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	e.r.ServeHTTP(w, req)
+	return w
+}
+
+func (e *env) login(t *testing.T, email string, password string) (*httptest.ResponseRecorder, models.LoginResponse) {
+	w := e.post(routes.APIGroup+routes.AuthGroup+routes.LoginEndpoint, map[string]string{"email": email, "password": password})
+	var rr models.RequestResult[models.LoginResponse]
+	_ = json.Unmarshal(w.Body.Bytes(), &rr)
+	return w, rr.Value
+}
+
+func (e *env) getProtected(token string) int {
+	req, _ := http.NewRequest(http.MethodGet, routes.APIGroup+"/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	e.r.ServeHTTP(w, req)
+	return w.Code
+}
+
+func TestRefreshTokenIsNotAnAccessToken(t *testing.T) {
+	e := newEnv(t, map[string]string{})
+	e.addUser(t)
+	w, tokens := e.login(t, userEmail, userPassword)
+	if w.Code != http.StatusOK {
+		t.Fatalf("login: want 200, got %d", w.Code)
+	}
+	if got := e.getProtected(tokens.AccessToken); got != http.StatusOK {
+		t.Fatalf("access token on a protected route: want 200, got %d", got)
+	}
+	if got := e.getProtected(tokens.RefreshToken); got != http.StatusUnauthorized {
+		t.Errorf("refresh token on a protected route: want 401, got %d", got)
+	}
+}
+
+func TestOnlyHS256TokensAreAccepted(t *testing.T) {
+	e := newEnv(t, map[string]string{})
+	e.addUser(t)
+	claims := jwt.MapClaims{"sub": 1, "exp": time.Now().Add(time.Hour).Unix()}
+	for _, tc := range []struct {
+		method jwt.SigningMethod
+		want   int
+	}{
+		{jwt.SigningMethodHS256, http.StatusOK},
+		{jwt.SigningMethodHS512, http.StatusUnauthorized},
+	} {
+		signed, err := jwt.NewWithClaims(tc.method, claims).SignedString([]byte(testSecret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.getProtected(signed); got != tc.want {
+			t.Errorf("%s token on a protected route: want %d, got %d", tc.method.Alg(), tc.want, got)
+		}
+	}
+}
+
+func TestRegistrationIsClosed(t *testing.T) {
+	e := newEnv(t, map[string]string{})
+	body := models.LoginRequest{Email: "new.person@example.com", Password: "a-test-password", Handle: "newperson", FirstName: "New", LastName: "Person"}
+	w := e.post(routes.APIGroup+routes.AuthGroup+routes.RegisterEndpoint, body)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("POST register: want 403 (closed), got %d", w.Code)
+	}
+	if e.accounts.byEmail[body.Email] != nil {
+		t.Errorf("POST register created an account")
+	}
+}
+
+func TestNoDefaultUsersWithoutDefaultPassword(t *testing.T) {
+	// newEnv runs the user service's startup Initialize, which seeds the default users
+	e := newEnv(t, map[string]string{})
+	for _, email := range []string{"gclkaze@gmail.com", "michail.dorgiakis@gmail.com"} {
+		if e.accounts.byEmail[email] != nil {
+			t.Errorf("startup seeded the default user %s: want none", email)
+		}
+	}
+}
