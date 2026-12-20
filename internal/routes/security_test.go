@@ -114,7 +114,6 @@ func newAccounts() *fakeAccounts {
 // startEnv runs the startup (user service Initialize) on the given account store
 func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *env {
 	gin.SetMode(gin.TestMode)
-	props["jwt_secret"] = testSecret
 	p := properties.LoadMap(props)
 
 	role := &models.UserRole{Model: gorm.Model{ID: 1}, Name: models.User.String()}
@@ -129,7 +128,7 @@ func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *en
 		t.Fatalf("user service: %v", err)
 	}
 
-	authService := services.NewAuthService(accounts, &fakeDevelopers{handles: map[string]bool{}}, userService, p)
+	authService := services.NewAuthService(accounts, &fakeDevelopers{handles: map[string]bool{}}, userService, p, testSecret)
 	authHandler := handlers.NewAuthHandler(authService, userService)
 	mw := middleware.NewAuthMiddleware(userService)
 
