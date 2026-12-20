@@ -22,12 +22,14 @@ package services
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/runtime"
+	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/magiconair/properties"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -232,7 +234,40 @@ func (s *UserService) Initialize() error {
 		return err
 	}
 
-	return s.initializeDefaultUsers()
+	err = s.initializeDefaultUsers()
+	if err != nil {
+		return err
+	}
+	return s.initializeFirstAdmin()
+}
+
+// initializeFirstAdmin creates the first administrator from MODREPO_ADMIN_EMAIL and
+// MODREPO_ADMIN_PASSWORD, only while no admin exists. The password is never logged.
+func (s *UserService) initializeFirstAdmin() error {
+	role, err := s.roleRepo.FindByValue(models.Admin.String())
+	if err != nil {
+		return err
+	}
+	existing, err := s.accountRepo.GetFirstWithRole(role)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return nil
+	}
+
+	email := os.Getenv("MODREPO_ADMIN_EMAIL")
+	password := os.Getenv("MODREPO_ADMIN_PASSWORD")
+	if email == "" || password == "" {
+		s.logger.Printf("user service", "no admin account exists: set MODREPO_ADMIN_EMAIL and MODREPO_ADMIN_PASSWORD to create the first one")
+		return nil
+	}
+	if !utils.IsValidEmail(email) || utils.IsValidPassword(password) != nil {
+		s.logger.Errorf("user service", "MODREPO_ADMIN_EMAIL or MODREPO_ADMIN_PASSWORD is not valid (email form, password length); no admin created")
+		return nil
+	}
+	_, err = s.CreateUserWithRole("admin", "Admin", "Admin", email, password, true, models.Admin.String())
+	return err
 }
 
 func (s *UserService) initializeDefaultUsers() error {

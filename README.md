@@ -103,6 +103,13 @@ Configuration is loaded from `internal/config/application.properties` by default
 
 Test and helper functions support initializing config with an explicit properties map or path (see `cmd/server` test helpers).
 
+## First administrator
+
+Registration is closed and no users are seeded. At startup, when no admin account exists and both
+`MODREPO_ADMIN_EMAIL` and `MODREPO_ADMIN_PASSWORD` are set in the environment, that admin is created once
+(the password follows the normal minimum length). When an admin exists the variables are ignored; when they
+are unset and no admin exists the server starts and logs one line naming them. Values are never logged.
+
 ## Development conventions
 
 - Keep handlers minimal — delegate business logic to `internal/services`.

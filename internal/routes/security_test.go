@@ -33,6 +33,14 @@ func (f *fakeAccounts) FindByEmail(email string) (*models.UserAccount, error) {
 }
 func (f *fakeAccounts) FindByID(id uint) (*models.UserAccount, error) { return f.byID[id], nil }
 func (f *fakeAccounts) GetByID(id uint) (*models.UserAccount, error)  { return f.byID[id], nil }
+func (f *fakeAccounts) GetFirstWithRole(r *models.UserRole) (*models.UserAccount, error) {
+	for _, a := range f.byID {
+		if a.RoleID == r.ID {
+			return a, nil
+		}
+	}
+	return nil, nil
+}
 func (f *fakeAccounts) Create(a *models.UserAccount) error {
 	a.ID = uint(len(f.byID) + 1)
 	f.byID[a.ID] = a
@@ -50,13 +58,20 @@ func (f *fakeDevelopers) Create(d *models.Developer) error {
 
 type fakeRoles struct {
 	repositories.UserRoleRepository
-	role *models.UserRole
+	roles map[string]*models.UserRole
 }
 
-func (f *fakeRoles) FindByValue(string) (*models.UserRole, error) { return f.role, nil }
-func (f *fakeRoles) FindByID(uint) (*models.UserRole, error)      { return f.role, nil }
-func (f *fakeRoles) Update(*models.UserRole) error                { return nil }
-func (f *fakeRoles) Initialize() error                            { return nil }
+func (f *fakeRoles) FindByValue(name string) (*models.UserRole, error) { return f.roles[name], nil }
+func (f *fakeRoles) FindByID(id uint) (*models.UserRole, error) {
+	for _, r := range f.roles {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return nil, nil
+}
+func (f *fakeRoles) Update(*models.UserRole) error { return nil }
+func (f *fakeRoles) Initialize() error             { return nil }
 
 type fakePermissions struct{ repositories.UserPermissionRepository }
 
@@ -76,13 +91,28 @@ type env struct {
 
 // newEnv wires the real auth routes plus one protected route the way router.go does
 func newEnv(t *testing.T, props map[string]string) *env {
+	t.Setenv("MODREPO_ADMIN_EMAIL", "")
+	t.Setenv("MODREPO_ADMIN_PASSWORD", "")
+	return startEnv(t, props, newAccounts())
+}
+
+func newAccounts() *fakeAccounts {
+	return &fakeAccounts{byEmail: map[string]*models.UserAccount{}, byID: map[uint]*models.UserAccount{}}
+}
+
+// startEnv runs the startup (user service Initialize) on the given account store
+func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *env {
 	gin.SetMode(gin.TestMode)
 	props["jwt_secret"] = testSecret
 	p := properties.LoadMap(props)
 
-	accounts := &fakeAccounts{byEmail: map[string]*models.UserAccount{}, byID: map[uint]*models.UserAccount{}}
 	role := &models.UserRole{Model: gorm.Model{ID: 1}, Name: models.User.String()}
-	userService := services.NewUserService(&fakeDevelopers{}, accounts, &fakePermissions{}, &fakeRoles{role: role}, p)
+	roles := &fakeRoles{roles: map[string]*models.UserRole{
+		models.User.String():       role,
+		models.Maintainer.String(): {Model: gorm.Model{ID: 2}, Name: models.Maintainer.String()},
+		models.Admin.String():      {Model: gorm.Model{ID: 3}, Name: models.Admin.String()},
+	}}
+	userService := services.NewUserService(&fakeDevelopers{}, accounts, &fakePermissions{}, roles, p)
 	role.Permissions = userService.GetRolePermissions(models.User)
 	if err := userService.Initialize(); err != nil {
 		t.Fatalf("user service: %v", err)
@@ -193,5 +223,42 @@ func TestNoDefaultUsersWithoutDefaultPassword(t *testing.T) {
 		if e.accounts.byEmail[email] != nil {
 			t.Errorf("startup seeded the default user %s: want none", email)
 		}
+	}
+	if len(e.accounts.byID) != 0 {
+		t.Errorf("startup without admin variables: want no account, got %d", len(e.accounts.byID))
+	}
+}
+
+const adminEmail = "first.admin@example.com"
+const adminPassword = "a-first-admin-password"
+
+func TestFirstAdminIsCreatedFromEnv(t *testing.T) {
+	t.Setenv("MODREPO_ADMIN_EMAIL", adminEmail)
+	t.Setenv("MODREPO_ADMIN_PASSWORD", adminPassword)
+	e := startEnv(t, map[string]string{}, newAccounts())
+	if e.accounts.byEmail[adminEmail] == nil {
+		t.Fatalf("after startup with the admin variables set: want the admin account in the store, got none")
+	}
+	if e.accounts.byEmail[adminEmail].UserRole.Name != models.Admin.String() {
+		t.Errorf("first admin role: want %s, got %s", models.Admin.String(), e.accounts.byEmail[adminEmail].UserRole.Name)
+	}
+	if w, tokens := e.login(t, adminEmail, adminPassword); w.Code != http.StatusOK || tokens.AccessToken == "" {
+		t.Errorf("login as the first admin: want 200 with a token, got %d", w.Code)
+	}
+}
+
+func TestAdminVariablesAreIgnoredWhenAnAdminExists(t *testing.T) {
+	t.Setenv("MODREPO_ADMIN_EMAIL", adminEmail)
+	t.Setenv("MODREPO_ADMIN_PASSWORD", adminPassword)
+	accounts := newAccounts()
+	startEnv(t, map[string]string{}, accounts)
+
+	t.Setenv("MODREPO_ADMIN_EMAIL", "second.admin@example.com")
+	startEnv(t, map[string]string{}, accounts)
+	if accounts.byEmail["second.admin@example.com"] != nil {
+		t.Errorf("startup with an admin present: want the variables ignored, got a second admin")
+	}
+	if len(accounts.byID) != 1 {
+		t.Errorf("accounts after two startups: want 1, got %d", len(accounts.byID))
 	}
 }
