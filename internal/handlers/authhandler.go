@@ -40,108 +40,22 @@ func NewAuthHandler(service *services.AuthService, userService *services.UserSer
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
-	var req models.LoginRequest
+	// MV-4: accounts are created by an administrator, not by self-registration
+	c.JSON(http.StatusForbidden, utils.ErrWithSimpleMessage("Registration is closed"))
+}
+
+// ChangePassword lets the logged-in user replace the password; it also ends the must-change state
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var req models.ChangePasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid payload"))
 		return
 	}
-
-	pwd := strings.TrimSpace(req.Password)
-	if pwd == "" {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("No password provided"))
+	if err := h.userService.ChangePassword(c.GetUint("userId"), req.CurrentPassword, req.NewPassword); err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Couldn't change the password"))
 		return
 	}
-
-	email := strings.TrimSpace(req.Email)
-	if email == "" {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("No email provided"))
-		return
-	}
-
-	if !utils.IsValidEmail(email) {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid email form"))
-		return
-	}
-
-	errPwd := utils.ValidatePassword(pwd, email)
-	if errPwd != nil {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage(errPwd.Error()))
-		return
-	}
-
-	firstName := strings.TrimSpace(req.FirstName)
-	if firstName == "" {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("No first name provided"))
-		return
-	}
-
-	if !utils.IsValidName(firstName) {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid first name provided"))
-		return
-	}
-
-	lastName := strings.TrimSpace(req.LastName)
-	if lastName == "" {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("No last name provided"))
-		return
-	}
-
-	if !utils.IsValidName(lastName) {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid last name provided"))
-		return
-	}
-
-	handle := strings.TrimSpace(req.Handle)
-	if handle == "" {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("No handle provided"))
-		return
-	}
-
-	if !utils.IsValidHandle(handle) {
-		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid handle provided"))
-		return
-	}
-
-	var user *models.UserAccount
-	user, err := h.service.Authenticate(email, pwd)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, utils.Err(err, "Invalid credentials"))
-		return
-	}
-
-	if user != nil && user.IsBanned {
-		c.JSON(http.StatusUnauthorized, utils.Err(err, "Invalid credentials"))
-		return
-	}
-
-	//need to create the user
-	if user == nil {
-		userID, createUserErr := h.userService.CreateUser(handle, firstName, lastName, email, pwd, true)
-		if createUserErr != nil {
-			c.JSON(http.StatusInternalServerError, utils.ErrWithSimpleMessage("Couldn't register user, "+createUserErr.Error()))
-			return
-		}
-		userResult, findUserErr := h.userService.FindUserByID(userID)
-		if findUserErr != nil {
-			c.JSON(http.StatusInternalServerError, utils.ErrWithSimpleMessage("Couldn't register user, "+findUserErr.Error()))
-			return
-		}
-		user = userResult
-	} else {
-		c.JSON(http.StatusInternalServerError, utils.ErrWithSimpleMessage("Couldn't register user, the email is used"))
-		return
-	}
-
-	access, refresh, err := h.service.GenerateTokens(user)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "token creation failed"))
-		return
-	}
-
-	c.JSON(http.StatusOK, utils.OkWithMessage(models.LoginResponse{
-		AccessToken:  access,
-		RefreshToken: refresh,
-	}, "Registration was successfull"))
+	c.JSON(http.StatusOK, utils.SimpleOkMessage("Password was changed"))
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {

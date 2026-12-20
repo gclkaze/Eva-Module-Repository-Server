@@ -28,6 +28,20 @@ type LoginRequest struct {
 	LastName  string `json:"lastName"`
 }
 
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+}
+
+// CreateDeveloperRequest is what an admin sends to create a developer account
+type CreateDeveloperRequest struct {
+	Email             string `json:"email"`
+	Handle            string `json:"handle"`
+	FirstName         string `json:"firstName"`
+	LastName          string `json:"lastName"`
+	TemporaryPassword string `json:"temporaryPassword"`
+}
+
 type LoginResponse struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`

@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,44 @@ type SuperviseHandler struct {
 
 func NewSuperviseHandler(service *services.UserService) *SuperviseHandler {
 	return &SuperviseHandler{service: service}
+}
+
+// CreateDeveloper adds a developer account with a temporary password; the developer must change it on first login
+func (u *SuperviseHandler) CreateDeveloper(c *gin.Context) {
+	var req models.CreateDeveloperRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid payload"))
+		return
+	}
+	email := strings.TrimSpace(req.Email)
+	handle := strings.TrimSpace(req.Handle)
+	firstName := strings.TrimSpace(req.FirstName)
+	lastName := strings.TrimSpace(req.LastName)
+
+	switch {
+	case !utils.IsValidEmail(email):
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid email provided"))
+		return
+	case !utils.IsValidHandle(handle):
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid handle provided"))
+		return
+	case !utils.IsValidName(firstName):
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid first name provided"))
+		return
+	case !utils.IsValidName(lastName):
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid last name provided"))
+		return
+	}
+	if err := utils.ValidatePassword(req.TemporaryPassword, email); err != nil {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage(err.Error()))
+		return
+	}
+
+	if _, err := u.service.CreateUserWithTemporaryPassword(handle, firstName, lastName, email, req.TemporaryPassword); err != nil {
+		c.JSON(http.StatusConflict, utils.ErrWithSimpleMessage("Couldn't create the developer, "+err.Error()))
+		return
+	}
+	c.JSON(http.StatusCreated, utils.SimpleOkMessage("Developer account was created, the password must be changed on first login"))
 }
 
 func (u *SuperviseHandler) GetUser(c *gin.Context) {

@@ -22,12 +22,14 @@ package services
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/runtime"
+	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/magiconair/properties"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -86,6 +88,37 @@ func (s *UserService) Create(handle string, firstName string, lastName string, e
 }
 
 func (s *UserService) CreateUser(handle string, firstName string, lastName string, email string, password string, active bool) (uint, error) {
+	return s.createUser(handle, firstName, lastName, email, password, active, false)
+}
+
+// CreateUserWithTemporaryPassword adds a developer who must change the password on first login
+func (s *UserService) CreateUserWithTemporaryPassword(handle string, firstName string, lastName string, email string, password string) (uint, error) {
+	return s.createUser(handle, firstName, lastName, email, password, true, true)
+}
+
+// ChangePassword checks the current password, then stores the new one and clears the must-change flag
+func (s *UserService) ChangePassword(userID uint, currentPassword string, newPassword string) error {
+	account, err := s.accountRepo.FindByID(userID)
+	if err != nil {
+		return err
+	}
+	if account == nil || bcrypt.CompareHashAndPassword([]byte(account.Password), []byte(currentPassword)) != nil {
+		return fmt.Errorf("the current password is wrong")
+	}
+	if currentPassword == newPassword {
+		return fmt.Errorf("the new password must differ from the current one")
+	}
+	if err := utils.ValidatePassword(newPassword, account.Email); err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.accountRepo.SetPassword(userID, string(hash))
+}
+
+func (s *UserService) createUser(handle string, firstName string, lastName string, email string, password string, active bool, mustChangePassword bool) (uint, error) {
 	//the email and the handle need to be unique
 	hFound, err := s.repo.FindByHandle(handle)
 	if err != nil {
@@ -114,6 +147,7 @@ func (s *UserService) CreateUser(handle string, firstName string, lastName strin
 	}
 
 	account := models.NewUserAccount(role, email, password)
+	account.MustChangePassword = mustChangePassword
 
 	err = s.accountRepo.Create(account)
 	if err != nil {
@@ -232,13 +266,50 @@ func (s *UserService) Initialize() error {
 		return err
 	}
 
-	return s.initializeDefaultUsers()
+	err = s.initializeDefaultUsers()
+	if err != nil {
+		return err
+	}
+	return s.initializeFirstAdmin()
+}
+
+// initializeFirstAdmin creates the first administrator from MODREPO_ADMIN_EMAIL and
+// MODREPO_ADMIN_PASSWORD, only while no admin exists. The password is never logged.
+func (s *UserService) initializeFirstAdmin() error {
+	role, err := s.roleRepo.FindByValue(models.Admin.String())
+	if err != nil {
+		return err
+	}
+	existing, err := s.accountRepo.GetFirstWithRole(role)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return nil
+	}
+
+	email := os.Getenv("MODREPO_ADMIN_EMAIL")
+	password := os.Getenv("MODREPO_ADMIN_PASSWORD")
+	if email == "" || password == "" {
+		s.logger.Printf("user service", "no admin account exists: set MODREPO_ADMIN_EMAIL and MODREPO_ADMIN_PASSWORD to create the first one")
+		return nil
+	}
+	if !utils.IsValidEmail(email) || utils.IsValidPassword(password) != nil {
+		s.logger.Errorf("user service", "MODREPO_ADMIN_EMAIL or MODREPO_ADMIN_PASSWORD is not valid (email form, password length); no admin created")
+		return nil
+	}
+	_, err = s.CreateUserWithRole("admin", "Admin", "Admin", email, password, true, models.Admin.String())
+	return err
 }
 
 func (s *UserService) initializeDefaultUsers() error {
 	var users []*dto.UserAccountDTO
 
-	defaultPassword := s.p.GetString("default_password", "thisisapass")
+	// only the test properties set default_password; production seeds no users
+	defaultPassword := s.p.GetString("default_password", "")
+	if defaultPassword == "" {
+		return nil
+	}
 	users = append(users, dto.NewUserAccountDTO(1, "gclkaze", "gcl", "kaze", "gclkaze@gmail.com", defaultPassword, true, models.Admin.String()))
 	users = append(users, dto.NewUserAccountDTO(2, "mdor", "michail", "dorgiakis", "michail.dorgiakis@gmail.com", defaultPassword, true, models.User.String()))
 

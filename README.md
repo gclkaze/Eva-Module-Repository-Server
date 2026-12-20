@@ -113,6 +113,18 @@ Set the printed value as `MODREPO_JWT_SECRET` for the server process. Never comm
 
 Test and helper functions support initializing config with an explicit properties map or path (see `cmd/server` test helpers).
 
+## First administrator
+
+Registration is closed and no users are seeded. At startup, when no admin account exists and both
+`MODREPO_ADMIN_EMAIL` and `MODREPO_ADMIN_PASSWORD` are set in the environment, that admin is created once
+(the password follows the normal minimum length). When an admin exists the variables are ignored; when they
+are unset and no admin exists the server starts and logs one line naming them. Values are never logged.
+
+An admin then creates developer accounts with `POST /api/supervise/create/developer` (JSON `email`, `handle`,
+`firstName`, `lastName`, `temporaryPassword`; 201, 409 when the email or handle is used). Until the developer
+changes the password with `POST /api/auth/change-password` (JSON `currentPassword`, `newPassword`, bearer token
+from login), every other authenticated route answers 403 `{"error":"password change required"}`.
+
 ## Development conventions
 
 - Keep handlers minimal — delegate business logic to `internal/services`.
@@ -145,12 +157,12 @@ This section summarizes the HTTP API grouped by route and provides quick `curl` 
 
 - `POST /api/auth/login` — `AuthHandler.Login` — obtain JWT
 - `POST /api/auth/refresh` — `AuthHandler.Refresh` — refresh token
-- `POST /api/auth/register` — `AuthHandler.Register` — create account
+- `POST /api/auth/register` — `AuthHandler.Register` — closed, always answers 403 (accounts are created by an administrator)
 
 Example: login
 
 ```bash
-curl -X POST http://localhost:8080/api/auth/login \
+curl -X POST http://localhost:8110/api/auth/login \
 	-H "Content-Type: application/json" \
 	-d '{"username":"alice","password":"s3cret"}'
 # Response contains access token (JWT)
@@ -171,7 +183,7 @@ Example: create/upload module (multipart)
 
 ```bash
 # First obtain JWT from /api/auth/login, then use it in Authorization header
-curl -X POST http://localhost:8080/api/modules/upload \
+curl -X POST http://localhost:8110/api/modules/upload \
 	-H "Authorization: Bearer $JWT" \
 	-F "metadata=@module.json;type=application/json" \
 	-F "file=@artifact.zip;type=application/zip"
@@ -180,7 +192,7 @@ curl -X POST http://localhost:8080/api/modules/upload \
 Example: search modules by tags
 
 ```bash
-curl "http://localhost:8080/api/modules/search?tag=parser&tag=example"
+curl "http://localhost:8110/api/modules/search?tag=parser&tag=example"
 ```
 
 ---
@@ -196,7 +208,7 @@ curl "http://localhost:8080/api/modules/search?tag=parser&tag=example"
 Example: list releases for module
 
 ```bash
-curl http://localhost:8080/api/releases/123
+curl http://localhost:8110/api/releases/123
 ```
 
 ---
@@ -208,7 +220,7 @@ curl http://localhost:8080/api/releases/123
 Example: download release
 
 ```bash
-curl -L -o myrelease.zip http://localhost:8080/api/download/release/456
+curl -L -o myrelease.zip http://localhost:8110/api/download/release/456
 ```
 
 ---
@@ -228,7 +240,7 @@ All supervise endpoints require Auth + appropriate permission checks.
 Example: accept a pending release (supervisor)
 
 ```bash
-curl -X POST http://localhost:8080/api/supervise/accept/release/456 \
+curl -X POST http://localhost:8110/api/supervise/accept/release/456 \
 	-H "Authorization: Bearer $SUPERVISOR_JWT"
 ```
 

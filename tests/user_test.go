@@ -33,14 +33,18 @@ import (
 	"github.com/magiconair/properties/assert"
 )
 
-// register tests
-func TestUserRegistrationNoPayload(t *testing.T) {
-	w := UserRegister(nil, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
+// createTestUser adds a user through the user service: self-registration is closed
+func createTestUser(t *testing.T, email string, pwd string, handle string) *models.UserAccount {
+	_, err := TheTestServer.GetBackend().GetUserService().CreateUser(handle, t.Name(), t.Name(), email, pwd, true)
+	assert.Equal(t, err == nil, true)
+	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
+	assert.Equal(t, err == nil, true)
+	assert.Equal(t, u != nil, true)
+	return u
 }
 
-func TestRegisterNewUser(t *testing.T) {
-
+// registration is closed
+func TestRegistrationIsClosed(t *testing.T) {
 	body := models.LoginRequest{
 		Email:     "newuser+" + t.Name() + "@example.com",
 		Password:  "testpass",
@@ -49,195 +53,9 @@ func TestRegisterNewUser(t *testing.T) {
 		LastName:  "Ln",
 	}
 	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusOK)
-	var rr models.RequestResult[models.LoginResponse]
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, (rr.Value.AccessToken != "" && rr.Value.RefreshToken != ""), true)
-}
-
-func TestKnownUserAttemptsToRegister(t *testing.T) {
-
-	// default user seeded by Initialize
-	body := models.LoginRequest{
-		Email:     "gclkaze@gmail.com",
-		Password:  "thisisapass",
-		FirstName: "A first name",
-		LastName:  "A Last name",
-		Handle:    "hnnn22",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusInternalServerError)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Error == "Couldn't register user, the email is used", true)
-}
-
-// check for erroneous first name and last name
-func TestRegisterNewUserWithErroneousFirstNameLastName(t *testing.T) {
-
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "hn",
-		FirstName: "asd ?? asd '!2",
-		LastName:  "alastname",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "Invalid first name provided", true)
-}
-
-func TestRegisterNewUserWithErroneousLastName(t *testing.T) {
-
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "hn",
-		FirstName: "george",
-		LastName:  "Ln asd ?? asd '!2",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "Invalid last name provided", true)
-}
-
-func TestRegisterNewUserWitEmptyFirstName(t *testing.T) {
-
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "hn",
-		FirstName: " ",
-		LastName:  "test",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "No first name provided", true)
-}
-
-func TestRegisterNewUserWithEmptyLastName(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "hn",
-		FirstName: "george",
-		LastName:  "  ",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "No last name provided", true)
-}
-
-// check for handle uniqueness
-func TestRegisterNewUsersWithWithDuplicateHandle(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "newuser1+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "newuser",
-		FirstName: "george",
-		LastName:  "jenkins",
-	}
-	w1 := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w1.Code, http.StatusOK)
-
-	body = models.LoginRequest{
-		Email:     "newuser2+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "newuser",
-		FirstName: "jim",
-		LastName:  "jenkins",
-	}
-	w2 := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w2.Code, http.StatusInternalServerError)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w2.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Error == "Couldn't register user, the handle is used", true)
-}
-
-// register email uniqueness
-func TestRegisterNewUsersWithWithDuplicateEmail(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "newuser1",
-		FirstName: "george",
-		LastName:  "jenkins",
-	}
-	w1 := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w1.Code, http.StatusOK)
-
-	body = models.LoginRequest{
-		Email:     t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "newuser2",
-		FirstName: "jim",
-		LastName:  "jenkins",
-	}
-	w2 := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w2.Code, http.StatusInternalServerError)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w2.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Error == "Couldn't register user, the email is used", true)
-}
-
-// check for weird handle
-func TestRegisterNewUserWithStrangeHandle(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    "asd 89 ! =  88sd&@asd.com",
-		FirstName: "george",
-		LastName:  "glooney",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "Invalid handle provided", true)
-}
-
-// check for empty handle!
-func TestRegisterNewUserWithEmptyHandle(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "newuser+" + t.Name() + "@example.com",
-		Password:  "testpass",
-		Handle:    " ",
-		FirstName: "george",
-		LastName:  "glooney",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "No handle provided", true)
+	assert.Equal(t, w.Code, http.StatusForbidden)
+	u, _ := TheTestServer.GetBackend().GetUserService().FindByEmail(body.Email)
+	assert.Equal(t, u == nil, true)
 }
 
 // login tests
@@ -307,58 +125,6 @@ func TestUnknownUserAttemptsToRefreshToken(t *testing.T) {
 	assert.Equal(t, w.Code, http.StatusUnauthorized)
 }
 
-func TestUserRegistrationEmailNotCorrectlyFormed(t *testing.T) {
-
-	body := models.LoginRequest{
-		Email:     "new*!user+" + t.Name() + "@ex?amp.le.com.au",
-		Password:  "testpass",
-		Handle:    "hn",
-		FirstName: "Fn",
-		LastName:  "Ln",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "Invalid email form", true)
-}
-
-func TestUserRegistrationNoPassword(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "newuser" + t.Name() + "@example.com",
-		Password:  "   ",
-		Handle:    "hn",
-		FirstName: "Fn",
-		LastName:  "Ln",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "No password provided", true)
-}
-
-func TestUserRegistrationNoEmail(t *testing.T) {
-	body := models.LoginRequest{
-		Email:     "    ",
-		Password:  "thisisapass",
-		Handle:    "hn",
-		FirstName: "Fn",
-		LastName:  "Ln",
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusBadRequest)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(w.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Details == "No email provided", true)
-}
-
 func TestUserLoginEmailNotCorrectlyFormed(t *testing.T) {
 	body := models.LoginRequest{
 		Email:    "new*!user+" + t.Name() + "@ex?amp.le.com.au",
@@ -401,102 +167,6 @@ func TestUserLoginEmptyPassword(t *testing.T) {
 	assert.Equal(t, rr.Details == "No password provided", true)
 }
 
-func TestRegisterWithBannedUser(t *testing.T) {
-	//login as admin
-	adminLogin := AdminLogin(t)
-
-	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
-	//register a new user
-	body := models.LoginRequest{
-		Email:     email,
-		Password:  pwd,
-		Handle:    strings.ToLower(t.Name()),
-		FirstName: t.Name(),
-		LastName:  t.Name(),
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusOK)
-
-	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
-	assert.Equal(t, err == nil, true)
-	assert.Equal(t, u != nil, true)
-
-	//admin bans user
-	wBan := AdminBansUser(&adminLogin.Value, u.ID, t)
-	var banResult models.RequestResult[models.EmptyRequestResult]
-	if err := json.Unmarshal(wBan.Body.Bytes(), &banResult); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, banResult.Message == "User was banned successfully", true)
-
-	//user registers again -> Invalid credentials
-	wFail := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, wFail.Code, http.StatusUnauthorized)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(wFail.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Error == "Invalid credentials", true)
-}
-
-func TestUnbanUserThenRegister(t *testing.T) {
-	//login as admin
-	adminLogin := AdminLogin(t)
-
-	email := t.Name() + "@example.com"
-	pwd := "thisisapass"
-	//register a new user
-	body := models.LoginRequest{
-		Email:     email,
-		Password:  pwd,
-		Handle:    strings.ToLower(t.Name()),
-		FirstName: t.Name(),
-		LastName:  t.Name(),
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusOK)
-
-	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
-	assert.Equal(t, err == nil, true)
-	assert.Equal(t, u != nil, true)
-
-	//admin bans user
-	wBan := AdminBansUser(&adminLogin.Value, u.ID, t)
-	var banResult models.RequestResult[models.EmptyRequestResult]
-	if err := json.Unmarshal(wBan.Body.Bytes(), &banResult); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, banResult.Message == "User was banned successfully", true)
-
-	//user registers again -> Invalid credentials
-	wFail := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, wFail.Code, http.StatusUnauthorized)
-	var rr models.ErrorResult
-	if err := json.Unmarshal(wFail.Body.Bytes(), &rr); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, rr.Error == "Invalid credentials", true)
-
-	//admin unbans user
-	wUnBan := AdminUnBansUser(&adminLogin.Value, u.ID, t)
-	var unbanResult models.RequestResult[models.EmptyRequestResult]
-	if err := json.Unmarshal(wUnBan.Body.Bytes(), &unbanResult); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, unbanResult.Message == "User was unbanned successfully", true)
-
-	//user registers again -> "Couldn't register user, the email is used"
-	wSuccess := UserRegister(&body, t, TheTestServer.GetRouter())
-
-	assert.Equal(t, wSuccess.Code, http.StatusInternalServerError)
-	var errResult models.ErrorResult
-	if err := json.Unmarshal(wSuccess.Body.Bytes(), &errResult); err != nil {
-		t.Fatalf("invalid response JSON: %v", err)
-	}
-	assert.Equal(t, errResult.Error == "Couldn't register user, the email is used", true)
-}
-
 func TestBanUserWithConsecutiveLogin(t *testing.T) {
 	//login as admin
 	adminLogin := AdminLogin(t)
@@ -504,20 +174,7 @@ func TestBanUserWithConsecutiveLogin(t *testing.T) {
 	email := t.Name() + "@example.com"
 	pwd := "thisisapass"
 	name := t.Name()
-	//register a new user
-	body := models.LoginRequest{
-		Email:     email,
-		Password:  pwd,
-		Handle:    strings.ToLower(name)[:len(name)/2],
-		FirstName: name,
-		LastName:  name,
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusOK)
-
-	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
-	assert.Equal(t, err == nil, true)
-	assert.Equal(t, u != nil, true)
+	u := createTestUser(t, email, pwd, strings.ToLower(name)[:len(name)/2])
 
 	//admin bans user
 	wBan := AdminBansUser(&adminLogin.Value, u.ID, t)
@@ -543,20 +200,7 @@ func TestUnbanUserWithLogin(t *testing.T) {
 
 	email := t.Name() + "@example.com"
 	pwd := "thisisapass"
-	//register a new user
-	body := models.LoginRequest{
-		Email:     email,
-		Password:  pwd,
-		Handle:    strings.ToLower(t.Name()),
-		FirstName: t.Name(),
-		LastName:  t.Name(),
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
-	assert.Equal(t, w.Code, http.StatusOK)
-
-	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
-	assert.Equal(t, err == nil, true)
-	assert.Equal(t, u != nil, true)
+	u := createTestUser(t, email, pwd, strings.ToLower(t.Name()))
 
 	//admin bans user
 	wBan := AdminBansUser(&adminLogin.Value, u.ID, t)
@@ -566,7 +210,7 @@ func TestUnbanUserWithLogin(t *testing.T) {
 	}
 	assert.Equal(t, banResult.Message == "User was banned successfully", true)
 
-	//user registers again -> Invalid credentials
+	//user logs in -> Invalid credentials
 	wFail := UserLoginRaw(email, pwd, t, TheTestServer.GetRouter())
 	assert.Equal(t, wFail.Code, http.StatusUnauthorized)
 	var rr models.ErrorResult
@@ -599,24 +243,14 @@ func TestUserRefreshBannedUser(t *testing.T) {
 
 	email := t.Name() + "@example.com"
 	pwd := "thisisapass"
-	//register a new user
-	body := models.LoginRequest{
-		Email:     email,
-		Password:  pwd,
-		Handle:    strings.ToLower(t.Name()),
-		FirstName: t.Name(),
-		LastName:  t.Name(),
-	}
-	w := UserRegister(&body, t, TheTestServer.GetRouter())
+	u := createTestUser(t, email, pwd, strings.ToLower(t.Name()))
+
+	w := UserLoginRaw(email, pwd, t, TheTestServer.GetRouter())
 	assert.Equal(t, w.Code, http.StatusOK)
 	var initialTokens models.RequestResult[models.LoginResponse]
 	if err := json.Unmarshal(w.Body.Bytes(), &initialTokens); err != nil {
 		t.Fatalf("invalid response JSON: %v", err)
 	}
-
-	u, err := TheTestServer.GetBackend().GetUserService().FindByEmail(email)
-	assert.Equal(t, err == nil, true)
-	assert.Equal(t, u != nil, true)
 
 	//admin bans user
 	wBan := AdminBansUser(&adminLogin.Value, u.ID, t)

@@ -27,6 +27,7 @@ import (
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
+	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -40,6 +41,15 @@ func NewAuthMiddleware(userService *services.UserService) *AuthMiddleWare {
 }
 
 func (r *AuthMiddleWare) AuthMiddleware(secret string) gin.HandlerFunc {
+	return r.authenticate(secret, false)
+}
+
+// AuthMiddlewareAllowPasswordChange is for the change-password route: it also lets in an account that must change its password
+func (r *AuthMiddleWare) AuthMiddlewareAllowPasswordChange(secret string) gin.HandlerFunc {
+	return r.authenticate(secret, true)
+}
+
+func (r *AuthMiddleWare) authenticate(secret string, allowPasswordChange bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 
@@ -52,7 +62,7 @@ func (r *AuthMiddleWare) AuthMiddleware(secret string) gin.HandlerFunc {
 
 		token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 			return []byte(secret), nil
-		})
+		}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 		if err != nil || !token.Valid {
 			c.AbortWithStatus(http.StatusUnauthorized)
@@ -61,10 +71,28 @@ func (r *AuthMiddleWare) AuthMiddleware(secret string) gin.HandlerFunc {
 
 		claims := token.Claims.(jwt.MapClaims)
 
+		// a refresh token only works on the refresh route
+		if claims["type"] == "refresh" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+
 		id, ok := claims["sub"].(float64)
 		if !ok {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
+		}
+
+		if !allowPasswordChange {
+			account, err := r.userService.FindUserByID(uint(id))
+			if err != nil || account == nil {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return
+			}
+			if account.MustChangePassword {
+				c.AbortWithStatusJSON(http.StatusForbidden, utils.ErrWithSimpleMessage("password change required"))
+				return
+			}
 		}
 
 		// Attach user ID to context

@@ -36,6 +36,8 @@ type UserAccountRepository interface {
 	BanUser(userID uint) error
 	UnbanUser(userID uint) error
 	GetFirstWithRole(r *models.UserRole) (*models.UserAccount, error)
+	// SetPassword stores the password hash and clears MustChangePassword
+	SetPassword(userID uint, hash string) error
 }
 
 type userAccountRepository struct {
@@ -48,6 +50,12 @@ func NewUserAccountRepository(db *gorm.DB) UserAccountRepository {
 func (d *userAccountRepository) Create(dev *models.UserAccount) error {
 	err := d.db.Create(dev).Error
 	return err
+}
+
+func (d *userAccountRepository) SetPassword(userID uint, hash string) error {
+	return d.db.Model(&models.UserAccount{}).
+		Where("id = ?", userID).
+		Updates(map[string]interface{}{"password": hash, "must_change_password": false}).Error
 }
 
 func (d *userAccountRepository) BanUser(userID uint) error {

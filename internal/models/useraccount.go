@@ -32,6 +32,9 @@ type UserAccount struct {
 	RoleID   uint     `json:"user_id"`
 	UserRole UserRole `gorm:"foreignKey:RoleID"`
 	IsBanned bool     `gorm:"is_banned"`
+
+	// set on accounts an admin created: every route but change-password answers 403 until it is cleared
+	MustChangePassword bool `json:"-"`
 }
 
 func NewUserAccount(role *UserRole, email string, password string) *UserAccount {
