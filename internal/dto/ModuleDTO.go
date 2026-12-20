@@ -34,6 +34,14 @@ type ModuleDTO struct {
 	Tags        []string `json:"tags" binding:"required"`
 }
 
+// ModuleSearchPage is the search answer when page, pageSize or sort is given.
+type ModuleSearchPage struct {
+	Items    []ModuleDTO `json:"items"`
+	Total    int64       `json:"total"`
+	Page     int         `json:"page"`
+	PageSize int         `json:"pageSize"`
+}
+
 func NewModuleDTO(mod models.Module) *ModuleDTO {
 	var tags []string
 	for i := range mod.Keywords {

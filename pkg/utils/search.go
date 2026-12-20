@@ -1,6 +1,19 @@
 package utils
 
-import "strings"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+const (
+	SortRelevance = "relevance"
+	SortNewest    = "newest"
+	SortMostUsed  = "most_used"
+
+	DefaultPageSize = 20
+	MaxPageSize     = 100
+)
 
 // SplitWords splits every value on whitespace, so a value like "json parser" becomes two words.
 func SplitWords(values []string) []string {
@@ -30,4 +43,57 @@ func BuildSearchWhere(nameWords, descrWords, tagWords []string) (string, []inter
 		args = append(args, "%"+w+"%", "%"+w+"%")
 	}
 	return strings.Join(conditions, " AND "), args
+}
+
+// BuildSearchOrder returns the ORDER BY for a sort name from ParseSearchSort.
+// relevance: modules whose title or handle contain more of the words come first.
+// newest: the latest accepted release date. most_used: total downloads of all releases.
+func BuildSearchOrder(sort string, words []string, acceptedStatusID uint) (string, []interface{}) {
+	switch sort {
+	case SortNewest:
+		return fmt.Sprintf("(SELECT MAX(mr.released_at) FROM module_releases mr WHERE mr.module_id = modules.id AND mr.status_id = %d) DESC, modules.id DESC", acceptedStatusID), nil
+	case SortMostUsed:
+		return "(SELECT COALESCE(SUM(rs.download_count), 0) FROM release_statistics rs JOIN module_releases mr ON mr.id = rs.release_id WHERE mr.module_id = modules.id) DESC, modules.title ASC, modules.id ASC", nil
+	}
+	var hits []string
+	var args []interface{}
+	for _, w := range words {
+		hits = append(hits, "(modules.title LIKE ? OR modules.repr LIKE ?)")
+		args = append(args, "%"+w+"%", "%"+w+"%")
+	}
+	if len(hits) == 0 {
+		return "modules.title ASC, modules.id ASC", nil
+	}
+	return "(" + strings.Join(hits, " + ") + ") DESC, modules.title ASC, modules.id ASC", args
+}
+
+// ParseSearchSort answers the sort name; empty means relevance.
+func ParseSearchSort(s string) (string, error) {
+	switch s {
+	case "", SortRelevance:
+		return SortRelevance, nil
+	case SortNewest, SortMostUsed:
+		return s, nil
+	}
+	return "", fmt.Errorf("sort must be %s, %s or %s", SortRelevance, SortNewest, SortMostUsed)
+}
+
+// ParsePaging answers page (1-based, default 1) and pageSize (default 20, at most 100).
+func ParsePaging(page, pageSize string) (int, int, error) {
+	p, size := 1, DefaultPageSize
+	if page != "" {
+		n, err := strconv.Atoi(page)
+		if err != nil || n < 1 {
+			return 0, 0, fmt.Errorf("page must be a number, 1 or more")
+		}
+		p = n
+	}
+	if pageSize != "" {
+		n, err := strconv.Atoi(pageSize)
+		if err != nil || n < 1 || n > MaxPageSize {
+			return 0, 0, fmt.Errorf("pageSize must be a number from 1 to %d", MaxPageSize)
+		}
+		size = n
+	}
+	return p, size, nil
 }

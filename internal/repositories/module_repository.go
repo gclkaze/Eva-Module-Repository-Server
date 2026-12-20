@@ -28,6 +28,7 @@ import (
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ModuleRepository interface {
@@ -37,7 +38,7 @@ type ModuleRepository interface {
 	FindByID(id uint, preload bool) (*models.Module, error)
 	FindByNameOrReprNameOrRepoName(moduleString string) (*models.Module, error)
 	SearchByKeywords(tags []string) ([]models.Module, error)
-	SearchByComponents(nameTags []string, descrTags []string, tags []string) ([]models.Module, error)
+	SearchByComponents(nameTags []string, descrTags []string, tags []string, sort string, page int, pageSize int) ([]models.Module, int64, error)
 
 	Delete(id uint) (bool, error)
 	GetDB() *gorm.DB
@@ -229,25 +230,40 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 	return results, nil
 }
 
-func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string) ([]models.Module, error) {
+// SearchByComponents answers one page of the matching modules and the total number of matches.
+// sort is a name from utils.ParseSearchSort; pageSize 0 means no paging (all matches).
+func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, sort string, page int, pageSize int) ([]models.Module, int64, error) {
 	var results []models.Module
 
 	accepted, err := r.statusRepo.GetStatus(Accepted)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if accepted == nil {
-		return nil, fmt.Errorf("couldn't find accepted release status in the storage")
+		return nil, 0, fmt.Errorf("couldn't find accepted release status in the storage")
 	}
 	acceptedReleaseConditionQueryPart := fmt.Sprintf("(SELECT COUNT(*) FROM module_releases WHERE module_releases.module_id = modules.id AND module_releases.status_id = %d) > 0", accepted.ID)
 
-	whereQuery, args := utils.BuildSearchWhere(utils.SplitWords(nameTags), utils.SplitWords(descrTags), utils.SplitWords(tags))
+	nameWords, descrWords, tagWords := utils.SplitWords(nameTags), utils.SplitWords(descrTags), utils.SplitWords(tags)
+	whereQuery, args := utils.BuildSearchWhere(nameWords, descrWords, tagWords)
 	if whereQuery != "" {
 		whereQuery = fmt.Sprintf("( %s ) AND %s", whereQuery, acceptedReleaseConditionQueryPart)
 	} else {
 		whereQuery = acceptedReleaseConditionQueryPart
 	}
 
-	err = r.db.Where(whereQuery, args...).Preload("Keywords").Find(&results).Error
-	return results, err
+	var total int64
+	if err = r.db.Model(&models.Module{}).Where(whereQuery, args...).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	allWords := append(append(nameWords, descrWords...), tagWords...)
+	orderSQL, orderArgs := utils.BuildSearchOrder(sort, allWords, accepted.ID)
+	query := r.db.Where(whereQuery, args...).Preload("Keywords").
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: orderSQL, Vars: orderArgs}})
+	if pageSize > 0 {
+		query = query.Limit(pageSize).Offset((page - 1) * pageSize)
+	}
+	err = query.Find(&results).Error
+	return results, total, err
 }

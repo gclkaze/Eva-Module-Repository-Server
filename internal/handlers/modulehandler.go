@@ -254,13 +254,33 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		return
 	}
 
-	modules, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens)
+	sort, err := utils.ParseSearchSort(c.Query("sort"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "invalid sort provided"))
+		return
+	}
+	page, pageSize, err := utils.ParsePaging(c.Query("page"), c.Query("pageSize"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "invalid paging provided"))
+		return
+	}
+	// without page, pageSize and sort the answer stays the old bare list of all matches
+	paged := c.Query("page") != "" || c.Query("pageSize") != "" || c.Query("sort") != ""
+	if !paged {
+		page, pageSize = 0, 0
+	}
+
+	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, sort, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
 	}
 
-	c.JSON(http.StatusOK, utils.OkWithMessage(modules, "Module search was complete"))
+	if !paged {
+		c.JSON(http.StatusOK, utils.OkWithMessage(modules, "Module search was complete"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(dto.ModuleSearchPage{Items: modules, Total: total, Page: page, PageSize: pageSize}, "Module search was complete"))
 }
 
 func (h *ModuleHandler) GetUserModules(c *gin.Context) {

@@ -43,6 +43,54 @@ func TestBuildSearchWhereTagsDoNotJoinKeywords(t *testing.T) {
 	}
 }
 
+func TestParsePaging(t *testing.T) {
+	tests := []struct {
+		page, size   string
+		wantP, wantS int
+		wantErr      bool
+	}{
+		{"", "", 1, 20, false},
+		{"3", "50", 3, 50, false},
+		{"1", "100", 1, 100, false},
+		{"0", "", 0, 0, true},
+		{"x", "", 0, 0, true},
+		{"", "101", 0, 0, true},
+		{"", "0", 0, 0, true},
+	}
+	for _, tt := range tests {
+		p, s, err := ParsePaging(tt.page, tt.size)
+		if (err != nil) != tt.wantErr || p != tt.wantP || s != tt.wantS {
+			t.Fatalf("ParsePaging(%q,%q) = %d,%d,%v", tt.page, tt.size, p, s, err)
+		}
+	}
+}
+
+func TestParseSearchSort(t *testing.T) {
+	for in, want := range map[string]string{"": "relevance", "relevance": "relevance", "newest": "newest", "most_used": "most_used"} {
+		if got, err := ParseSearchSort(in); err != nil || got != want {
+			t.Fatalf("ParseSearchSort(%q) = %q, %v", in, got, err)
+		}
+	}
+	if _, err := ParseSearchSort("random"); err == nil {
+		t.Fatal("unknown sort must be refused")
+	}
+}
+
+func TestBuildSearchOrder(t *testing.T) {
+	order, args := BuildSearchOrder(SortNewest, nil, 7)
+	if !strings.Contains(order, "released_at") || !strings.Contains(order, "status_id = 7") || len(args) != 0 {
+		t.Fatalf("newest order: %q %v", order, args)
+	}
+	order, _ = BuildSearchOrder(SortMostUsed, nil, 7)
+	if !strings.Contains(order, "download_count") {
+		t.Fatalf("most_used order: %q", order)
+	}
+	order, args = BuildSearchOrder(SortRelevance, []string{"a", "b"}, 7)
+	if strings.Count(order, "?") != 4 || len(args) != 4 || !strings.Contains(order, " + ") {
+		t.Fatalf("relevance order: %q %v", order, args)
+	}
+}
+
 func TestBuildSearchWhereNoWords(t *testing.T) {
 	where, args := BuildSearchWhere(nil, nil, nil)
 	if where != "" || len(args) != 0 {
