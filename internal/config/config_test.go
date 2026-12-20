@@ -11,7 +11,7 @@ func TestCommittedPropertiesHoldNoJWTSecret(t *testing.T) {
 	files := []string{"application.properties", "../../tests/application_test.properties"}
 	for _, f := range files {
 		p := properties.MustLoadFile(f, properties.UTF8)
-		if p.Has("jwt_secret") {
+		if _, found := p.Get("jwt_secret"); found {
 			t.Errorf("%s still has the key jwt_secret", f)
 		}
 	}
