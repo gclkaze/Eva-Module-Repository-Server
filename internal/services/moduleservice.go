@@ -518,6 +518,13 @@ func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, m
 
 }
 
+// setAuthorAndDownloads fills the public shape fields that are not stored on the module
+func (s *ModuleService) setAuthorAndDownloads(mod *models.Module) error {
+	var err error
+	mod.AuthorHandle, mod.Downloads, err = s.repo.GetAuthorAndDownloads(mod.ID)
+	return err
+}
+
 func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
 	result, error := s.repo.FindByID(id, false)
 	if error != nil {
@@ -525,6 +532,9 @@ func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
 	}
 	if result == nil {
 		return nil, nil
+	}
+	if err := s.setAuthorAndDownloads(result); err != nil {
+		return nil, err
 	}
 	res := dto.NewModuleDTO(*result)
 	return res, error
@@ -551,6 +561,9 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 	}
 	if theModule == nil {
 		return nil, fmt.Errorf("no module found with name %s", moduleName)
+	}
+	if err = s.setAuthorAndDownloads(theModule); err != nil {
+		return nil, err
 	}
 
 	if releaseName == "latest" {
@@ -589,6 +602,9 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 	}
 	if theModule == nil {
 		return nil, fmt.Errorf("no module found with name %s", moduleName)
+	}
+	if err = s.setAuthorAndDownloads(theModule); err != nil {
+		return nil, err
 	}
 
 	//the module should have at least one ACCEPTED release so thus it is available in the REPOSITORY List
@@ -727,6 +743,9 @@ func (s *ModuleService) SearchByKeywords(tags []string) ([]dto.ModuleDTO, error)
 	}
 	var dtos []dto.ModuleDTO
 	for i := 0; i < len(results); i++ {
+		if err := s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dtos = append(dtos, *dto.NewModuleDTO(results[i]))
 	}
 	return dtos, error
@@ -785,6 +804,9 @@ func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []str
 			s.logger.Errorf("module service", "error while counting accepted releases for the modules %s", countErr.Error())
 			continue
 		}
+		if err = s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dtos = append(dtos, *dto.NewModuleDTOWithReleaseInformation(results[i], releaseCNT))
 	}
 	return dtos, err
@@ -817,6 +839,9 @@ func (s ModuleService) GetUserModules(userID uint) ([]dto.ModuleEnrichedDTO, err
 		/*		if theReleases == nil {
 				continue
 			}*/
+		if err = s.setAuthorAndDownloads(&results[i]); err != nil {
+			return nil, err
+		}
 		dto := dto.NewModuleEnrichedDTOWithReleaseDTO(&results[i], theReleases)
 		dtos = append(dtos, *dto)
 	}

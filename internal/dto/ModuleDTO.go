@@ -32,6 +32,9 @@ type ModuleDTO struct {
 	Releases    int64    `json:"releases" binding:"required"`
 	RepoName    string   `json:"repoName" binding:"required"`
 	Tags        []string `json:"tags" binding:"required"`
+
+	AuthorHandle string `json:"authorHandle"`
+	Downloads    uint64 `json:"downloads"`
 }
 
 func NewModuleDTO(mod models.Module) *ModuleDTO {
@@ -39,7 +42,7 @@ func NewModuleDTO(mod models.Module) *ModuleDTO {
 	for i := range mod.Keywords {
 		tags = append(tags, mod.Keywords[i].Label)
 	}
-	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, RepoName: mod.RepoName}
+	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads}
 }
 
 func NewModuleDTOWithReleaseInformation(mod models.Module, releaseCNT int64) *ModuleDTO {
@@ -47,5 +50,5 @@ func NewModuleDTOWithReleaseInformation(mod models.Module, releaseCNT int64) *Mo
 	for i := range mod.Keywords {
 		tags = append(tags, mod.Keywords[i].Label)
 	}
-	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, Releases: releaseCNT, RepoName: mod.RepoName}
+	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, Releases: releaseCNT, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads}
 }

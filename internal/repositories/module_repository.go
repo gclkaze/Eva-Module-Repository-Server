@@ -49,6 +49,9 @@ type ModuleRepository interface {
 	FindByOwner(owner *models.ModuleOwner) ([]models.Module, error)
 
 	GetModules([]uint) ([]models.Module, error)
+
+	// GetAuthorAndDownloads returns the owner developer's handle and the downloads of all the module's releases
+	GetAuthorAndDownloads(moduleID uint) (string, uint64, error)
 }
 
 type moduleRepository struct {
@@ -70,6 +73,21 @@ func (r moduleRepository) GetModules(moduleOrder []uint) ([]models.Module, error
 		return nil, err
 	}
 	return modules, nil
+}
+
+func (r moduleRepository) GetAuthorAndDownloads(moduleID uint) (string, uint64, error) {
+	var handle string
+	err := r.db.Raw("SELECT COALESCE(MAX(developers.handle), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id JOIN developers ON developers.id = module_owners.entity_id WHERE modules.id = ?", moduleID).Scan(&handle).Error
+	if err != nil {
+		return "", 0, err
+	}
+
+	var downloads uint64
+	err = r.db.Raw("SELECT COALESCE(SUM(release_statistics.download_count), 0) FROM release_statistics JOIN module_releases ON module_releases.id = release_statistics.release_id WHERE module_releases.module_id = ? AND module_releases.deleted_at IS NULL AND release_statistics.deleted_at IS NULL", moduleID).Scan(&downloads).Error
+	if err != nil {
+		return "", 0, err
+	}
+	return handle, downloads, nil
 }
 
 func (r *moduleRepository) GetDB() *gorm.DB {

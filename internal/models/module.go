@@ -33,6 +33,10 @@ type Module struct {
 	Owner       ModuleOwner `gorm:"foreignKey:OwnerID"`
 	RepoName    string      `json:"repoName"`
 
+	// filled by the module service for the public shapes, not stored
+	AuthorHandle string `gorm:"-" json:"-"`
+	Downloads    uint64 `gorm:"-" json:"-"`
+
 	//Releases []ModuleRelease `gorm:"foreignKey:ModuleID"`
 
 	Keywords []Keyword `gorm:"many2many:module_keywords;" json:"keywords,omitempty"`

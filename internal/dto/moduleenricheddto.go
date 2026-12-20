@@ -9,8 +9,10 @@ type ModuleEnrichedDTO struct {
 	Description string `json:"description" binding:"required"`
 	//OwnerName   string       `json:"ownerName" binding:"required"`
 	RepoName    string       `json:"repoName" binding:"required"`
-	Tags        []string     `json:"tags" binding:"required"`
-	ReleaseInfo []ReleaseDTO `json:"releases_info" binding:"required"`
+	Tags         []string     `json:"tags" binding:"required"`
+	AuthorHandle string       `json:"authorHandle"`
+	Downloads    uint64       `json:"downloads"`
+	ReleaseInfo  []ReleaseDTO `json:"releases_info" binding:"required"`
 }
 
 func NewModuleEnrichedDTO(module *models.Module, moduleReleases []models.ModuleRelease) *ModuleEnrichedDTO {
@@ -23,7 +25,7 @@ func NewModuleEnrichedDTO(module *models.Module, moduleReleases []models.ModuleR
 	for i := range moduleReleases {
 		releaseInfo = append(releaseInfo, *NewReleaseDTO(moduleReleases[i]))
 	}
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, ReleaseInfo: releaseInfo}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, ReleaseInfo: releaseInfo}
 }
 
 func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []ReleaseDTO) *ModuleEnrichedDTO {
@@ -32,5 +34,5 @@ func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []
 		tags = append(tags, module.Keywords[i].Label)
 	}
 
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, ReleaseInfo: moduleReleases}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, ReleaseInfo: moduleReleases}
 }
