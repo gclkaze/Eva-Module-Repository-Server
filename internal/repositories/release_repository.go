@@ -196,18 +196,22 @@ func (r releaseRepository) GetModuleReleaseByVersionAndStatus(id uint, version s
 }
 
 func (r releaseRepository) GetLastModuleRelease(id uint, stID uint) (*models.ModuleRelease, error) {
-	var result models.ModuleRelease
+	var results []models.ModuleRelease
 	err := r.db.Preload("Status").Where("module_id = ? AND status_id = ? AND released_at IS NOT NULL", id, stID).
-		Order("released_at DESC").
-		First(&result).Error
-
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
+		Find(&results).Error
 	if err != nil {
 		return nil, err
 	}
-	return &result, nil
+
+	versions := make([]string, len(results))
+	for i := range results {
+		versions[i] = results[i].Version
+	}
+	best := utils.HighestVersionIndex(versions)
+	if best == -1 {
+		return nil, nil
+	}
+	return &results[best], nil
 }
 
 func (r releaseRepository) GetLastModuleStatusIndependentRelease(id uint) (*models.ModuleRelease, error) {
