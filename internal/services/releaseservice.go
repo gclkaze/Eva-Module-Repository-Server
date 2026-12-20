@@ -476,7 +476,12 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 
 	s.logger.Printf("release service", "created dist folder %s\n", dest)
 
-	return nil
+	info, err := os.Stat(dest)
+	if err != nil {
+		return err
+	}
+	rel.Size = info.Size()
+	return s.repo.Update(rel)
 }
 
 func (s *ReleaseService) CreateTemporaryTarBall( /*dest string,*/ modPath string) (string, error) {

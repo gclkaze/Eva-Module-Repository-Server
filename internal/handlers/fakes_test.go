@@ -22,6 +22,10 @@ type fakeModuleRepo struct {
 	repositories.ModuleRepository
 	modules []models.Module
 	updated []models.Module // modules saved through Update
+
+	// folders of the services, set by testRouterWith
+	moduleFolder  string
+	releaseFolder string
 }
 
 type fakeKeywordRepo struct{ repositories.KeywordRepository }
@@ -82,6 +86,28 @@ func (f *fakeReleaseRepo) forModule(modID uint, accepted bool) []models.ModuleRe
 		}
 	}
 	return out
+}
+
+func (f *fakeReleaseRepo) FindByID(id uint) (*models.ModuleRelease, error) {
+	for i := range f.releases {
+		if f.releases[i].ID == id {
+			return &f.releases[i], nil
+		}
+	}
+	return nil, nil
+}
+
+func (f *fakeReleaseRepo) FindByModuleIDAndVersionExceptOne(id uint, modID uint, version string) (*models.ModuleRelease, error) {
+	return nil, nil
+}
+
+func (f *fakeReleaseRepo) Update(mr *models.ModuleRelease) error {
+	for i := range f.releases {
+		if f.releases[i].ID == mr.ID {
+			f.releases[i] = *mr
+		}
+	}
+	return nil
 }
 
 func (f *fakeReleaseRepo) GetModuleRelease(modID uint, releaseID uint) (*models.ModuleRelease, error) {
@@ -151,13 +177,16 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 	gin.SetMode(gin.TestMode)
 
 	p := properties.NewProperties()
-	p.Set("module_folder", t.TempDir())
-	p.Set("release_folder", t.TempDir())
+	modRepo.moduleFolder = t.TempDir()
+	modRepo.releaseFolder = t.TempDir()
+	p.Set("module_folder", modRepo.moduleFolder)
+	p.Set("release_folder", modRepo.releaseFolder)
 	p.Set("dev_folder", "dev")
 
 	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
-	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, nil, userService, p, nil)
-	moduleService, err := services.NewModuleService(modRepo, userService, p, services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{}), fakeKeywordRepo{}, releaseService)
+	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
+	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, ownershipService, userService, p, nil)
+	moduleService, err := services.NewModuleService(modRepo, userService, p, ownershipService, fakeKeywordRepo{}, releaseService)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,6 +202,7 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 	if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
 		api.GET("/modules/latest", m.Interface().(func(*gin.Context)))
 	}
+	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
 	api.POST("/modules/update", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.Update(c)

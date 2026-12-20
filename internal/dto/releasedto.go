@@ -32,6 +32,7 @@ type ReleaseDTO struct {
 	ReleasedAt  *time.Time `json:"released_at" binding:"required"`
 	Description string     `json:"description" binding:"required"`
 	DiskSize    int64      `json:"diskSize" binding:"required"`
+	Size        int64      `json:"size"`
 
 	Status       string       `json:"status" binding:"required"`
 	Keywords     []KeywordDTO `json:"keywords" binding:"required"`
@@ -50,5 +51,5 @@ func NewReleaseDTO(release models.ModuleRelease) *ReleaseDTO {
 		downloads = release.Statistics.DownloadCount
 	}
 
-	return &ReleaseDTO{ID: release.ID, Version: release.Version, ReleasedAt: release.ReleasedAt, Description: release.Description, Keywords: keywordsdtos, DiskSize: release.DiskSize, Status: release.Status.Label, AuthorHandle: release.Creator.Handle, Downloads: downloads}
+	return &ReleaseDTO{ID: release.ID, Version: release.Version, ReleasedAt: release.ReleasedAt, Description: release.Description, Keywords: keywordsdtos, DiskSize: release.DiskSize, Size: release.Size, Status: release.Status.Label, AuthorHandle: release.Creator.Handle, Downloads: downloads}
 }
