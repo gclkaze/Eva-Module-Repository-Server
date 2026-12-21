@@ -36,6 +36,7 @@ type Module struct {
 	// filled by the module service for the public shapes, not stored
 	AuthorHandle string `gorm:"-" json:"-"`
 	Downloads    uint64 `gorm:"-" json:"-"`
+	OrgID        string `gorm:"-" json:"-"` // the owning organization's id; "" unless an organization owns the module
 
 	//Releases []ModuleRelease `gorm:"foreignKey:ModuleID"`
 

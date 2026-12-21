@@ -108,6 +108,11 @@ func (be *EvaModuleRepositoryBackend) initializeServices() error {
 	return err
 }
 
+// GetModuleRepository is for the tests/ package, which makes an organization's module by changing a module's owner
+func (be *EvaModuleRepositoryBackend) GetModuleRepository() repositories.ModuleRepository {
+	return be.db.GetModuleRepository()
+}
+
 func (be *EvaModuleRepositoryBackend) GetModuleService() *services.ModuleService {
 	return be.moduleService
 }

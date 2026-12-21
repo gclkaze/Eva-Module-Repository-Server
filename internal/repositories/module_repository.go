@@ -31,17 +31,24 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// notOrgOwnedSQL leaves the modules of organizations out of a public search (inside the query, so counts and pages agree)
-const notOrgOwnedSQL = "modules.owner_id NOT IN (SELECT module_owners.id FROM module_owners JOIN module_owner_types ON module_owner_types.id = module_owners.type_id WHERE module_owner_types.label = 'Organization')"
+// ownerScope is the one channel filter of the read routes, in the query itself (so counts and pages agree).
+// org "" is General: no organization-owned module. An organization id is the Org channel: that organization's modules only.
+func ownerScope(org string) (string, []any) {
+	if org == "" {
+		return "modules.owner_id NOT IN (SELECT module_owners.id FROM module_owners JOIN module_owner_types ON module_owner_types.id = module_owners.type_id WHERE module_owner_types.label = 'Organization')", nil
+	}
+	return "modules.owner_id IN (SELECT module_owners.id FROM module_owners WHERE module_owners.org_ref = ?)", []any{org}
+}
 
 type ModuleRepository interface {
 	Create(dev *models.Module) error
 	CreateTx(tx *gorm.DB, dev *models.Module) error
 	Update(mod *models.Module) error
 	FindByID(id uint, preload bool) (*models.Module, error)
-	FindByNameOrReprNameOrRepoName(moduleString string) (*models.Module, error)
-	SearchByKeywords(tags []string) ([]models.Module, error)
-	SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int) ([]models.Module, int64, error)
+	// the three below are read routes: org is the channel of the call (see ownerScope)
+	FindByNameOrReprNameOrRepoName(moduleString string, org string) (*models.Module, error)
+	SearchByKeywords(tags []string, org string) ([]models.Module, error)
+	SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error)
 
 	Delete(id uint) (bool, error)
 	GetDB() *gorm.DB
@@ -54,8 +61,9 @@ type ModuleRepository interface {
 
 	GetModules([]uint) ([]models.Module, error)
 
-	// GetAuthorAndDownloads returns the owner developer's handle and the downloads of all the module's releases
-	GetAuthorAndDownloads(moduleID uint) (string, uint64, error)
+	// GetAuthorAndDownloads returns the owner developer's handle (only a developer owner has one), the owning
+	// organization's id (only an organization owner has one) and the downloads of all the module's releases
+	GetAuthorAndDownloads(moduleID uint) (string, string, uint64, error)
 }
 
 type moduleRepository struct {
@@ -79,19 +87,27 @@ func (r moduleRepository) GetModules(moduleOrder []uint) ([]models.Module, error
 	return modules, nil
 }
 
-func (r moduleRepository) GetAuthorAndDownloads(moduleID uint) (string, uint64, error) {
+func (r moduleRepository) GetAuthorAndDownloads(moduleID uint) (string, string, uint64, error) {
+	// the developers join only counts for a Dev owner: an organization owner's entity id is no developer id
 	var handle string
-	err := r.db.Raw("SELECT COALESCE(MAX(developers.handle), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id JOIN developers ON developers.id = module_owners.entity_id WHERE modules.id = ?", moduleID).Scan(&handle).Error
+	err := r.db.Raw("SELECT COALESCE(MAX(developers.handle), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id JOIN module_owner_types ON module_owner_types.id = module_owners.type_id AND module_owner_types.label = 'Dev' JOIN developers ON developers.id = module_owners.entity_id WHERE modules.id = ?", moduleID).Scan(&handle).Error
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
+	}
+
+	// an organization owner shows its id (module_owners.org_ref, empty for the other types), no name
+	var orgID string
+	err = r.db.Raw("SELECT COALESCE(MAX(module_owners.org_ref), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id WHERE modules.id = ?", moduleID).Scan(&orgID).Error
+	if err != nil {
+		return "", "", 0, err
 	}
 
 	var downloads uint64
 	err = r.db.Raw("SELECT COALESCE(SUM(release_statistics.download_count), 0) FROM release_statistics JOIN module_releases ON module_releases.id = release_statistics.release_id WHERE module_releases.module_id = ? AND module_releases.deleted_at IS NULL AND release_statistics.deleted_at IS NULL", moduleID).Scan(&downloads).Error
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
-	return handle, downloads, nil
+	return handle, orgID, downloads, nil
 }
 
 func (r *moduleRepository) GetDB() *gorm.DB {
@@ -139,10 +155,11 @@ func (r moduleRepository) FindByOwner(owner *models.ModuleOwner) ([]models.Modul
 	return modules, nil
 }
 
-func (r moduleRepository) FindByNameOrReprNameOrRepoName(moduleName string) (*models.Module, error) {
+func (r moduleRepository) FindByNameOrReprNameOrRepoName(moduleName string, org string) (*models.Module, error) {
 	var m models.Module
+	scope, scopeArgs := ownerScope(org)
 	err := r.db.Preload("Owner").Preload("Keywords").Preload("Owner.Type").Preload("Owner.Type").Where("repo_name = ?", moduleName).
-		First(&m).Error
+		Where(scope, scopeArgs...).First(&m).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -219,15 +236,16 @@ func (r *moduleRepository) Update(mod *models.Module) error {
 	return err
 }
 
-func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, error) {
+func (r moduleRepository) SearchByKeywords(tags []string, org string) ([]models.Module, error) {
 	var results []models.Module
+	scope, scopeArgs := ownerScope(org)
 
 	whereTitleClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("title", tags)
 	whereReprClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("repr", tags)
 	whereDescriptionClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("description", tags)
 
 	r.db.
-		Where("(" + whereTitleClause + " OR " + whereReprClause + " OR " + whereDescriptionClause + ") AND " + notOrgOwnedSQL).
+		Where("("+whereTitleClause+" OR "+whereReprClause+" OR "+whereDescriptionClause+") AND "+scope, scopeArgs...).
 		Find(&results)
 
 	whereKeywordsClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("keywords.label", tags)
@@ -240,12 +258,12 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 			for i := 0; i < len(results); i++ {
 				ids = append(ids, results[i].ID)
 			}
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND modules.id NOT IN ? AND %s ", selection, whereKeywordsClause, notOrgOwnedSQL)
-			r.db.Raw(q, ids).Scan(&taggedResults)
+			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND modules.id NOT IN ? AND %s ", selection, whereKeywordsClause, scope)
+			r.db.Raw(q, append([]any{ids}, scopeArgs...)...).Scan(&taggedResults)
 
 		} else {
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND %s", selection, whereKeywordsClause, notOrgOwnedSQL)
-			r.db.Raw(q).Scan(&taggedResults)
+			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND %s", selection, whereKeywordsClause, scope)
+			r.db.Raw(q, scopeArgs...).Scan(&taggedResults)
 		}
 	}
 
@@ -255,7 +273,7 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 
 // SearchByComponents answers one page of the matching modules and the total number of matches.
 // sort is a name from utils.ParseSearchSort; pageSize 0 means no paging (all matches).
-func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int) ([]models.Module, int64, error) {
+func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
 	var results []models.Module
 
 	accepted, err := r.statusRepo.GetStatus(Accepted)
@@ -274,7 +292,9 @@ func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []stri
 	} else {
 		whereQuery = acceptedReleaseConditionQueryPart
 	}
-	whereQuery += " AND " + notOrgOwnedSQL
+	scope, scopeArgs := ownerScope(org)
+	whereQuery += " AND " + scope
+	args = append(args, scopeArgs...)
 
 	var total int64
 	if err = r.db.Model(&models.Module{}).Where(whereQuery, args...).Count(&total).Error; err != nil {

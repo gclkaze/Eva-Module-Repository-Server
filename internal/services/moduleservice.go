@@ -442,12 +442,13 @@ func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, m
 // setAuthorAndDownloads fills the public shape fields that are not stored on the module
 func (s *ModuleService) setAuthorAndDownloads(mod *models.Module) error {
 	var err error
-	mod.AuthorHandle, mod.Downloads, err = s.repo.GetAuthorAndDownloads(mod.ID)
+	mod.AuthorHandle, mod.OrgID, mod.Downloads, err = s.repo.GetAuthorAndDownloads(mod.ID)
 	return err
 }
 
-func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
-	result, error := publicModule(s.repo.FindByID(id, false))
+func (s *ModuleService) FindByID(id uint, org string) (*dto.ModuleDTO, error) {
+	result, error := s.repo.FindByID(id, false)
+	result, error = scopedModule(result, error, org)
 	if error != nil {
 		return nil, error
 	}
@@ -461,7 +462,7 @@ func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
 	return res, error
 }
 
-func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName string) (*dto.ModuleEnrichedDTO, error) {
+func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName string, org string) (*dto.ModuleEnrichedDTO, error) {
 	moduleName = strings.TrimSpace(moduleName)
 	if moduleName == "" {
 		return nil, fmt.Errorf("empty module name provided")
@@ -476,7 +477,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 	moduleName = strings.ToLower(moduleName)
 	releaseName = strings.ToLower(releaseName)
 
-	theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(moduleName))
+	theModule, err := s.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -511,13 +512,13 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 	return dto.NewModuleEnrichedDTO(theModule, []models.ModuleRelease{*theRelease}), nil
 }
 
-func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO, error) {
+func (s *ModuleService) GetModuleInfo(moduleName string, org string) (*dto.ModuleEnrichedDTO, error) {
 	moduleName = strings.TrimSpace(moduleName)
 	if moduleName == "" {
 		return nil, fmt.Errorf("empty module name provided")
 	}
 
-	theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(moduleName))
+	theModule, err := s.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -542,10 +543,10 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 }
 
 // GetLatestVersions answers the highest accepted semver of each named module; unknown names are left out.
-func (s *ModuleService) GetLatestVersions(names []string) ([]dto.LatestVersionDTO, error) {
+func (s *ModuleService) GetLatestVersions(names []string, org string) ([]dto.LatestVersionDTO, error) {
 	latest := []dto.LatestVersionDTO{}
 	for _, name := range names {
-		theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(name))
+		theModule, err := s.repo.FindByNameOrReprNameOrRepoName(name, org)
 		if err != nil {
 			return nil, err
 		}
@@ -671,8 +672,8 @@ func (s *ModuleService) Delete(caller Caller, modID uint) (bool, error) {
 	return s.deleteModule(caller.UserID, modID)
 }
 
-func (s *ModuleService) SearchByKeywords(tags []string) ([]dto.ModuleDTO, error) {
-	results, error := s.repo.SearchByKeywords(tags)
+func (s *ModuleService) SearchByKeywords(tags []string, org string) ([]dto.ModuleDTO, error) {
+	results, error := s.repo.SearchByKeywords(tags, org)
 	if error != nil {
 		return nil, error
 	}
@@ -722,8 +723,8 @@ func (s *ModuleService) CreateAndGetKeywordsTx(tx *gorm.DB, tags []string) ([]mo
 	return keywords, nil
 }
 
-func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int) ([]dto.ModuleDTO, int64, error) {
-	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize)
+func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]dto.ModuleDTO, int64, error) {
+	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize, org)
 	if err != nil {
 		return nil, 0, err
 	}

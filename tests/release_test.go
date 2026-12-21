@@ -250,7 +250,7 @@ func TestModuleReleaseAcceptMultipleVersions(t *testing.T) {
 
 		ReleaseFolderShouldExist(true, theRelease, t)
 	}
-	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID)
+	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID, "")
 	assert.Equal(t, err == nil, true)
 
 	sum := 0
@@ -307,7 +307,7 @@ func TestModuleReleaseAcceptSameVersions(t *testing.T) {
 
 		ReleaseFolderShouldExist(true, theRelease, t)
 	}
-	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID)
+	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID, "")
 	assert.Equal(t, err == nil, true)
 
 	sum := 0

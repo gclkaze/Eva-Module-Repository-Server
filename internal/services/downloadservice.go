@@ -117,7 +117,7 @@ func (h DownloadService) IncreaseDownloadCounter(release *models.ModuleRelease) 
 	return err
 }
 
-func (h *DownloadService) DownloadPublicRelease(release string) (string, string, error) {
+func (h *DownloadService) DownloadPublicRelease(release string, org string) (string, string, error) {
 	//the release needs to be ACCEPTED
 	filename := h.defaultDistFilename
 	//here we smash the release string
@@ -125,7 +125,7 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 	if err != nil {
 		return "", "", err
 	}
-	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion)
+	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion, org)
 	if err != nil {
 		return "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
@@ -171,7 +171,7 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 	if err != nil {
 		return false, "", "", err
 	}
-	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion)
+	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion, "") // the logged-in download is on the public port: General
 	if err != nil {
 		return false, "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}

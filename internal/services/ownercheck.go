@@ -47,11 +47,17 @@ func (c Caller) refusal(mod *models.Module) error {
 	return fmt.Errorf("module %d, user %d: %w", mod.ID, c.UserID, ErrNotOwner)
 }
 
-// publicModule is the module as a public read route may see it: an organization-owned module is not there at all
-// (nil, like an unknown name). The organization filter for members is Q8-08-S3.
-func publicModule(mod *models.Module, err error) (*models.Module, error) {
-	if err != nil || mod == nil || mod.Owner.IsOrganization() {
+// scopedModule is a module as a read route may see it. org is the channel of the call: "" is General (the public port,
+// or the internal port without an organization): no organization-owned module. An organization id is the Org channel
+// (internal port only): that organization's modules and nothing else. Out of scope answers nil, like an unknown id.
+// Name lookups and searches are scoped inside the SQL query (repositories.ownerScope); this is the same rule for a module
+// already loaded by id.
+func scopedModule(mod *models.Module, err error, org string) (*models.Module, error) {
+	if err != nil || mod == nil {
 		return nil, err
+	}
+	if org == "" && mod.Owner.IsOrganization() || org != "" && !(mod.Owner.IsOrganization() && mod.Owner.OrgRef == org) {
+		return nil, nil
 	}
 	return mod, nil
 }

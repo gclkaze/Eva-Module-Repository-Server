@@ -68,8 +68,8 @@ func (s *ReleaseService) GetUserService() *UserService {
 	return s.userService
 }
 
-func (s *ReleaseService) FindModule(name string) (*models.Module, error) {
-	return publicModule(s.moduleService.repo.FindByNameOrReprNameOrRepoName(name))
+func (s *ReleaseService) FindModule(name string, org string) (*models.Module, error) {
+	return s.moduleService.repo.FindByNameOrReprNameOrRepoName(name, org)
 }
 
 func (s ReleaseService) GetReleaseAcceptedCountForModule(moduleID uint) (int64, error) {
@@ -325,8 +325,8 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 	return newRelease.ID, nil
 }
 
-func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint) (*dto.ReleaseDTO, error) {
-	if err := s.requireModule(id); err != nil {
+func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint, org string) (*dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
 		return nil, err
 	}
 	result, error := s.repo.GetModuleRelease(id, releaseID)
@@ -340,9 +340,10 @@ func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint) (*dto.Release
 	return res, error
 }
 
-// requireModule answers ErrNotFound for an unknown module id
-func (s *ReleaseService) requireModule(id uint) error {
-	m, err := publicModule(s.moduleService.repo.FindByID(id, false))
+// requireModule answers ErrNotFound for an unknown module id, or one outside the channel of the call (org, see scopedModule)
+func (s *ReleaseService) requireModule(id uint, org string) error {
+	m, err := s.moduleService.repo.FindByID(id, false)
+	m, err = scopedModule(m, err, org)
 	if err != nil {
 		return err
 	}
@@ -352,8 +353,8 @@ func (s *ReleaseService) requireModule(id uint) error {
 	return nil
 }
 
-func (s *ReleaseService) GetModuleReleases(id uint) ([]dto.ReleaseDTO, error) {
-	if err := s.requireModule(id); err != nil {
+func (s *ReleaseService) GetModuleReleases(id uint, org string) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
 		return nil, err
 	}
 	results, error := s.repo.GetModuleReleases(id)
@@ -396,8 +397,8 @@ func (s *ReleaseService) GetModuleReleaseIds(id uint) ([]uint, error) {
 	return results, nil
 }
 
-func (s *ReleaseService) SearchByKeywords(id uint, tags []string) ([]dto.ReleaseDTO, error) {
-	if err := s.requireModule(id); err != nil {
+func (s *ReleaseService) SearchByKeywords(id uint, tags []string, org string) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
 		return nil, err
 	}
 	results, error := s.repo.SearchModuleReleasesByTags(id, tags)
@@ -657,8 +658,8 @@ func (s *ReleaseService) rejectRelease(releaseID uint) (uint, error) {
 	return releaseID, nil
 }
 
-func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*dto.ReleaseDTO, error) {
-	m, err := publicModule(s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName))
+func (s *ReleaseService) FindModuleRelease(moduleName string, version string, org string) (*dto.ReleaseDTO, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -678,8 +679,8 @@ func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*
 	return dto.NewReleaseDTO(*theRelease), nil
 }
 
-func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) (*models.ModuleRelease, error) {
-	m, err := publicModule(s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName))
+func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string, org string) (*models.ModuleRelease, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -711,8 +712,8 @@ func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) 
 	return theRelease, nil
 }
 
-func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string, version string) (*models.ModuleRelease, error) {
-	m, err := publicModule(s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName))
+func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string, version string, org string) (*models.ModuleRelease, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}

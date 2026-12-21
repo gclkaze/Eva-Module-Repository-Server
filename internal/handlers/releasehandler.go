@@ -120,7 +120,7 @@ func (h *ReleaseHandler) FindRelease(c *gin.Context) {
 		return
 	}
 
-	result, err := h.service.FindModuleRelease(moduleName, version)
+	result, err := h.service.FindModuleRelease(moduleName, version, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module release"))
 		return
@@ -333,7 +333,7 @@ func (h *ReleaseHandler) GetModuleRelease(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.GetModuleRelease(idUint, releaseIDUint)
+	module, err := h.service.GetModuleRelease(idUint, releaseIDUint, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't get Module Release"))
 		return
@@ -355,7 +355,7 @@ func (h *ReleaseHandler) GetModuleReleases(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.GetModuleReleases(idUint)
+	module, err := h.service.GetModuleReleases(idUint, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't get Module Releases"))
 		return
@@ -367,7 +367,7 @@ func (h *ReleaseHandler) GetModuleReleases(c *gin.Context) {
 func (h *ReleaseHandler) GetModuleLatestReleaseOnAuth(c *gin.Context) {
 	name := c.Param("module")
 
-	module, err := h.service.FindModule(name)
+	module, err := h.service.FindModule(name, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, fmt.Sprintf("Couldn't find Module '%s'", name)))
 		return
@@ -395,7 +395,7 @@ func (h *ReleaseHandler) GetModuleLatestReleaseOnAuth(c *gin.Context) {
 func (h *ReleaseHandler) GetModuleLatestRelease(c *gin.Context) {
 	name := c.Param("module")
 
-	module, err := h.service.FindModule(name)
+	module, err := h.service.FindModule(name, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, fmt.Sprintf("Couldn't find Module '%s'", name)))
 		return
@@ -436,7 +436,7 @@ func (h *ReleaseHandler) SearchByKeywords(c *gin.Context) {
 		return
 	}
 
-	releases, err := h.service.SearchByKeywords(idUint, tags)
+	releases, err := h.service.SearchByKeywords(idUint, tags, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't search Module Releases by tags"))
 		return

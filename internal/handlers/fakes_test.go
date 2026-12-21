@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,13 +54,50 @@ func (f *fakeModuleRepo) FindByID(id uint, preload bool) (*models.Module, error)
 	return nil, nil
 }
 
-func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string) (*models.Module, error) {
+// inChannel is what repositories.ownerScope does in SQL: org "" is General (no organization module),
+// an organization id is the Org channel (that organization's modules only)
+func inChannel(m *models.Module, org string) bool {
+	if org == "" {
+		return !m.Owner.IsOrganization()
+	}
+	return m.Owner.IsOrganization() && m.Owner.OrgRef == org
+}
+
+func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string, org string) (*models.Module, error) {
 	for i := range f.modules {
-		if f.modules[i].RepoName == name {
+		if f.modules[i].RepoName == name && inChannel(&f.modules[i], org) {
 			return &f.modules[i], nil
 		}
 	}
 	return nil, nil
+}
+
+// matching returns the modules of the channel whose repo name contains one of the words (all of them without words)
+func (f *fakeModuleRepo) matching(words []string, org string) []models.Module {
+	var out []models.Module
+	for i := range f.modules {
+		if !inChannel(&f.modules[i], org) {
+			continue
+		}
+		hit := len(words) == 0
+		for _, w := range words {
+			hit = hit || strings.Contains(f.modules[i].RepoName, w)
+		}
+		if hit {
+			out = append(out, f.modules[i])
+		}
+	}
+	return out
+}
+
+func (f *fakeModuleRepo) SearchByKeywords(tags []string, org string) ([]models.Module, error) {
+	return f.matching(tags, org), nil
+}
+
+func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
+	words := append(append(append(append([]string{}, nameTags...), descrTags...), tags...), q...)
+	found := f.matching(words, org)
+	return found, int64(len(found)), nil
 }
 
 // ReprExistsExcept answers like the repository: another module of the same owner has the repr.
@@ -77,8 +115,14 @@ func (f *fakeModuleRepo) Update(mod *models.Module) error {
 	return nil
 }
 
-func (f *fakeModuleRepo) GetAuthorAndDownloads(moduleID uint) (string, uint64, error) {
-	return "ada", 42, nil
+// GetAuthorAndDownloads answers like the SQL: a developer owner has a handle, an organization owner has its id
+func (f *fakeModuleRepo) GetAuthorAndDownloads(moduleID uint) (string, string, uint64, error) {
+	for i := range f.modules {
+		if f.modules[i].ID == moduleID && f.modules[i].Owner.IsOrganization() {
+			return "", f.modules[i].Owner.OrgRef, 42, nil
+		}
+	}
+	return "ada", "", 42, nil
 }
 
 type fakeReleaseRepo struct {
@@ -94,6 +138,10 @@ func (f *fakeReleaseRepo) forModule(modID uint, accepted bool) []models.ModuleRe
 		}
 	}
 	return out
+}
+
+func (f *fakeReleaseRepo) GetReleaseCountForModule(modID uint, statusID uint) (int64, error) {
+	return int64(len(f.forModule(modID, true))), nil
 }
 
 func (f *fakeReleaseRepo) FindByID(id uint) (*models.ModuleRelease, error) {
@@ -211,12 +259,23 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 
 	r := gin.New()
 	api := r.Group("/api")
-	api.GET("/modules/:id", moduleHandler.FindByID)
-	api.GET("/modules/info", moduleHandler.GetModuleInfo)
-	// the latest-versions route is registered by name so this file also compiles on the commit before it existed
-	if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
-		api.GET("/modules/latest", m.Interface().(func(*gin.Context)))
+	// the read routes are on both engines, as in routes/router.go (addReadRoutes)
+	addReads := func(g *gin.RouterGroup) {
+		g.GET("/modules/:id", moduleHandler.FindByID)
+		g.GET("/modules/info", moduleHandler.GetModuleInfo)
+		// the latest-versions route is registered by name so this file also compiles on the commit before it existed
+		if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
+			g.GET("/modules/latest", m.Interface().(func(*gin.Context)))
+		}
+		g.GET("/modules/search", moduleHandler.SearchModulesByComponents)
+		g.GET("/modules/search-tags", moduleHandler.SearchModulesByTags) // a handler with no route in routes/router.go
+		g.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
+		g.GET("/releases/:id", releaseHandler.GetModuleReleases)
+		g.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
+		g.GET("/releases/:id/search", releaseHandler.SearchByKeywords)
+		g.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
 	}
+	addReads(api)
 	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
 	api.POST("/modules/update", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // the module owner
@@ -242,11 +301,7 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 		inner.POST("/org/reject/release/:releaseId", m.Interface().(func(*gin.Context)))
 	}
 	inner.POST("/modules/delete", moduleHandler.Delete)
-	api.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
-	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
-	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
-	api.GET("/releases/:id/search", releaseHandler.SearchByKeywords)
-	api.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
+	addReads(inner)
 	return r, relRepo
 }
 

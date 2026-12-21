@@ -48,7 +48,7 @@ func (h *ModuleHandler) FindByID(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.FindByID(idUint)
+	module, err := h.service.FindByID(idUint, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
 		return
@@ -82,7 +82,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 	if release == "" {
 		var module *dto.ModuleEnrichedDTO
-		module, err = h.service.GetModuleInfo(name)
+		module, err = h.service.GetModuleInfo(name, channelOf(c))
 		if err != nil {
 			c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module"))
 			return
@@ -91,7 +91,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 		return
 	}
 
-	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release)
+	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module and release "+name))
 		return
@@ -122,7 +122,7 @@ func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 		return
 	}
 
-	latest, err := h.service.GetLatestVersions(names)
+	latest, err := h.service.GetLatestVersions(names, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the latest versions"))
 		return
@@ -263,7 +263,7 @@ func (h *ModuleHandler) SearchModulesByTags(c *gin.Context) {
 	}
 
 	labels := strings.Split(tagsQuery, ",")
-	modules, err := h.service.SearchByKeywords(labels)
+	modules, err := h.service.SearchByKeywords(labels, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
@@ -316,7 +316,7 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		page, pageSize = 0, 0
 	}
 
-	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize)
+	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
