@@ -16,13 +16,16 @@ import (
 )
 
 const internalSecret = "unit-test-internal-secret-0123456789"
+
+// organization ids are canonical lowercase UUIDs (the platform's org-service)
+const orgUUID = "5b1f1c9e-6a54-4b9a-9f0e-2d1c8a7e3b10"
 const probePath = routes.APIGroup + routes.ModulesGroup + routes.ModuleLatestEndpoint
 
 // internalEngine is the real internal engine with one probe route that reports the org the middleware found
 func internalEngine() *gin.Engine {
 	return routes.NewInternalEngine(internalSecret, func(api *gin.RouterGroup) {
 		api.GET(routes.ModulesGroup+routes.ModuleLatestEndpoint, func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"org": c.GetUint(middleware.OrgContextKey)})
+			c.JSON(http.StatusOK, gin.H{"org": c.GetString(middleware.OrgContextKey)})
 		})
 	})
 }
@@ -46,7 +49,7 @@ func TestInternalPortNeedsTheSecret(t *testing.T) {
 	}{
 		{"no secret", map[string]string{}, http.StatusUnauthorized},
 		{"wrong secret", map[string]string{"X-Internal-Secret": "wrong"}, http.StatusUnauthorized},
-		{"org without the secret", map[string]string{"X-Org-ID": "7"}, http.StatusUnauthorized},
+		{"org without the secret", map[string]string{"X-Org-ID": orgUUID}, http.StatusUnauthorized},
 		{"right secret", map[string]string{"X-Internal-Secret": internalSecret}, http.StatusOK},
 	} {
 		if got := internalGet(r, tc.headers).Code; got != tc.want {
@@ -57,18 +60,20 @@ func TestInternalPortNeedsTheSecret(t *testing.T) {
 
 func TestInternalPortTakesTheOrgFromTheHeader(t *testing.T) {
 	r := internalEngine()
-	w := internalGet(r, map[string]string{"X-Internal-Secret": internalSecret, "X-Org-ID": "7"})
-	var body struct{ Org uint }
+	w := internalGet(r, map[string]string{"X-Internal-Secret": internalSecret, "X-Org-ID": orgUUID})
+	var body struct{ Org string }
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
-	if w.Code != http.StatusOK || body.Org != 7 {
-		t.Errorf("secret + X-Org-ID 7: want 200 and org 7, got %d and org %d", w.Code, body.Org)
+	if w.Code != http.StatusOK || body.Org != orgUUID {
+		t.Errorf("secret + X-Org-ID %s: want 200 and that org, got %d and org %q", orgUUID, w.Code, body.Org)
 	}
+	body.Org = "x"
 	w = internalGet(r, map[string]string{"X-Internal-Secret": internalSecret})
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
-	if w.Code != http.StatusOK || body.Org != 0 {
-		t.Errorf("secret without X-Org-ID: want 200 and no org, got %d and org %d", w.Code, body.Org)
+	if w.Code != http.StatusOK || body.Org != "" {
+		t.Errorf("secret without X-Org-ID: want 200 and no org, got %d and org %q", w.Code, body.Org)
 	}
-	for _, bad := range []string{"abc", "0", "-1"} {
+	// not a canonical UUID: a number, the Wizard's personal workspace "0", upper case, braces, no dashes, padding
+	for _, bad := range []string{"abc", "0", "-1", "7", strings.ToUpper(orgUUID), "{" + orgUUID + "}", strings.ReplaceAll(orgUUID, "-", ""), " " + orgUUID} {
 		if got := internalGet(r, map[string]string{"X-Internal-Secret": internalSecret, "X-Org-ID": bad}).Code; got != http.StatusBadRequest {
 			t.Errorf("X-Org-ID %q: want 400, got %d", bad, got)
 		}
@@ -146,7 +151,7 @@ func TestDeveloperGetsTheOrgLink(t *testing.T) {
 	e.addAdmin(t)
 	_, admin := e.login(t, "admin.person@example.com", userPassword)
 
-	body := map[string]any{"email": developerEmail, "handle": "orgdev", "firstName": "Dev", "lastName": "Person", "temporaryPassword": temporaryPassword, "orgId": 7}
+	body := map[string]any{"email": developerEmail, "handle": "orgdev", "firstName": "Dev", "lastName": "Person", "temporaryPassword": temporaryPassword, "orgId": orgUUID}
 	if w := e.postWithToken(createDeveloperPath, admin.AccessToken, body); w.Code != http.StatusCreated {
 		t.Fatalf("create a developer with an org: want 201, got %d", w.Code)
 	}
@@ -156,19 +161,29 @@ func TestDeveloperGetsTheOrgLink(t *testing.T) {
 	if got := len(e.developers.created); got != 2 {
 		t.Fatalf("developers created: want 2, got %d", got)
 	}
-	if got := orgOf(e.developers.created[0]); got != 7 {
-		t.Errorf("developer created with orgId 7: want org link 7, got %d", got)
+	if got := orgOf(e.developers.created[0]); got != orgUUID {
+		t.Errorf("developer created with orgId %s: want that org link, got %q", orgUUID, got)
 	}
-	if got := orgOf(e.developers.created[1]); got != 0 {
-		t.Errorf("developer created without orgId: want no org link (0), got %d", got)
+	if got := orgOf(e.developers.created[1]); got != "" {
+		t.Errorf("developer created without orgId: want no org link, got %q", got)
+	}
+	// an orgId that is no canonical UUID is refused, and no developer is created
+	for _, bad := range []any{7, "7", "0", strings.ToUpper(orgUUID)} {
+		body["orgId"], body["email"], body["handle"] = bad, "bad."+developerEmail, "baddev"
+		if w := e.postWithToken(createDeveloperPath, admin.AccessToken, body); w.Code != http.StatusBadRequest {
+			t.Errorf("create a developer with orgId %v: want 400, got %d", bad, w.Code)
+		}
+	}
+	if got := len(e.developers.created); got != 2 {
+		t.Errorf("developers created after the refused ones: want 2, got %d", got)
 	}
 }
 
 // orgOf reads the org link through the developer's JSON, so this file compiles on a develop without the field
-func orgOf(d *models.Developer) uint {
+func orgOf(d *models.Developer) string {
 	b, _ := json.Marshal(d)
 	var m struct {
-		OrgID uint `json:"org_id"`
+		OrgID string `json:"org_id"`
 	}
 	_ = json.Unmarshal(b, &m)
 	return m.OrgID
