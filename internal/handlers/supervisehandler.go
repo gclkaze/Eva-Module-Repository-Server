@@ -66,6 +66,10 @@ func (u *SuperviseHandler) CreateDeveloper(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid last name provided"))
 		return
 	}
+	if req.OrgID != "" && !utils.IsValidOrgID(req.OrgID) {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("Invalid orgId provided"))
+		return
+	}
 	if err := utils.ValidatePassword(req.TemporaryPassword, email); err != nil {
 		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage(err.Error()))
 		return
