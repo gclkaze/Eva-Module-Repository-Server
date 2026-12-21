@@ -287,7 +287,8 @@ func (s *ModuleService) CreateModuleTx(
 	return mod.ID, nil
 }
 
-func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, descr string, repr string, files []*multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
+func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string, descr string, repr string, files []*multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
+	userID := caller.UserID
 	mod, err := s.GetModule(modID)
 	if err != nil {
 		return 0, err
@@ -313,15 +314,8 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 		return 0, err
 	}
 
-	if !s.releaseService.userService.UserHasPermission(userID, models.UpdateModules) {
-
-		if mod.Owner.EntityID != userID {
-			return 0, fmt.Errorf("user with ID %d didn't match with the module", userID)
-		}
-
-		if mod.Owner.Type.Label != models.Dev.String() {
-			return 0, fmt.Errorf("user with ID %d didn't match with the module type", userID)
-		}
+	if !s.releaseService.userService.UserHasPermission(userID, models.UpdateModules) && !caller.CanManage(mod) {
+		return 0, caller.refusal(mod)
 	}
 
 	labels, err := utils.ParseTags(tags)
@@ -333,6 +327,11 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 		return 0, err
 	}
 
+	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	if err != nil {
+		return 0, err
+	}
+
 	mod.Update(title, repr, descr, keywords /*, utils.GetRepoName(repr)*/)
 	err = s.repo.Update(mod)
 
@@ -340,10 +339,6 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 		return 0, err
 	}
 
-	dmo, err := s.ownershipService.FindDeveloperModuleOwner(&mod.Owner)
-	if err != nil {
-		return 0, err
-	}
 	modPath := s.GetModulePath(dmo, mod)
 	if !utils.FolderExists(modPath) {
 		utils.CreateFolder(modPath)
@@ -367,7 +362,7 @@ func (s *ModuleService) UpdateUserModule(userID uint, modID uint, title string, 
 
 func (s ModuleService) GetFolderSize(mod *models.Module) (int64, error) {
 
-	dmo, err := s.ownershipService.FindDeveloperModuleOwner(&mod.Owner)
+	dmo, err := s.ownershipService.developerOwnerOf(mod)
 	if err != nil {
 		return 0, err
 	}
@@ -385,7 +380,8 @@ func (s ModuleService) GetFolderSize(mod *models.Module) (int64, error) {
 	return sz, nil
 }
 
-func (s *ModuleService) SuggestUserModuleRelease(userID uint, modID uint, version string, description string, tags string, shouldInheritTags bool) (uint, error) {
+func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, version string, description string, tags string, shouldInheritTags bool) (uint, error) {
+	userID := caller.UserID
 	mod, err := s.GetModule(modID)
 	if err != nil {
 		return 0, err
@@ -394,12 +390,8 @@ func (s *ModuleService) SuggestUserModuleRelease(userID uint, modID uint, versio
 		return 0, fmt.Errorf("couldn't find module with id %d that was suggested by user %d", modID, userID)
 	}
 
-	if mod.Owner.EntityID != userID {
-		return 0, fmt.Errorf("user with ID %d didn't match with the module", userID)
-	}
-
-	if mod.Owner.Type.Label != models.Dev.String() {
-		return 0, fmt.Errorf("user with ID %d didn't match with the module type", userID)
+	if !caller.CanManage(mod) {
+		return 0, caller.refusal(mod)
 	}
 
 	diskSize, err := s.GetFolderSize(mod)
@@ -455,7 +447,7 @@ func (s *ModuleService) setAuthorAndDownloads(mod *models.Module) error {
 }
 
 func (s *ModuleService) FindByID(id uint) (*dto.ModuleDTO, error) {
-	result, error := s.repo.FindByID(id, false)
+	result, error := publicModule(s.repo.FindByID(id, false))
 	if error != nil {
 		return nil, error
 	}
@@ -484,7 +476,7 @@ func (s *ModuleService) GetModuleReleaseInfo(moduleName string, releaseName stri
 	moduleName = strings.ToLower(moduleName)
 	releaseName = strings.ToLower(releaseName)
 
-	theModule, err := s.repo.FindByNameOrReprNameOrRepoName(moduleName)
+	theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(moduleName))
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +517,7 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 		return nil, fmt.Errorf("empty module name provided")
 	}
 
-	theModule, err := s.repo.FindByNameOrReprNameOrRepoName(moduleName)
+	theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(moduleName))
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +545,7 @@ func (s *ModuleService) GetModuleInfo(moduleName string) (*dto.ModuleEnrichedDTO
 func (s *ModuleService) GetLatestVersions(names []string) ([]dto.LatestVersionDTO, error) {
 	latest := []dto.LatestVersionDTO{}
 	for _, name := range names {
-		theModule, err := s.repo.FindByNameOrReprNameOrRepoName(name)
+		theModule, err := publicModule(s.repo.FindByNameOrReprNameOrRepoName(name))
 		if err != nil {
 			return nil, err
 		}
@@ -619,13 +611,18 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 		return false, err
 	}
 
+	if mod == nil {
+		return false, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
+	}
+	// before anything is deleted: an organization-owned module has no developer folder to delete here
+	dmo, dmoErr := s.ownershipService.developerOwnerOf(mod)
+	if dmoErr != nil {
+		return false, dmoErr
+	}
+
 	res, err := s.deleteModuleReleases(userID, modID)
 	if res && err == nil {
 		//let's delete also the module's folder
-		dmo, dmoErr := s.ownershipService.FindDeveloperModuleOwner(&mod.Owner)
-		if dmoErr != nil {
-			return false, dmoErr
-		}
 		modPath := s.GetModulePath(dmo, mod)
 		modDeletionRes, modDeletionErr := s.repo.Delete(modID)
 		if modDeletionErr != nil {
@@ -652,42 +649,26 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 	return res, err
 }
 
-func (s *ModuleService) DeleteTx(userID uint, modID uint) (bool, error) {
-	if s.releaseService.userService.UserHasPermission(userID, models.DeleteModules) {
-		return s.deleteModule(userID, modID)
-	}
-	mod, err := s.GetModule(modID)
-	if err != nil {
-		return false, err
-	}
-
-	if mod.Owner.EntityID != userID {
-		return false, fmt.Errorf("user with ID %d didn't match with the module", userID)
-	}
-
-	if mod.Owner.Type.Label != models.Dev.String() {
-		return false, fmt.Errorf("user with ID %d didn't match with the module type", userID)
-	}
-	return s.deleteModule(userID, modID)
+func (s *ModuleService) DeleteTx(caller Caller, modID uint) (bool, error) {
+	return s.Delete(caller, modID)
 }
 
-func (s *ModuleService) Delete(userID uint, modID uint) (bool, error) {
-	if s.releaseService.userService.UserHasPermission(userID, models.DeleteModules) {
-		return s.deleteModule(userID, modID)
+func (s *ModuleService) Delete(caller Caller, modID uint) (bool, error) {
+	if s.releaseService.userService.UserHasPermission(caller.UserID, models.DeleteModules) {
+		return s.deleteModule(caller.UserID, modID)
 	}
 	mod, err := s.GetModule(modID)
 	if err != nil {
 		return false, err
 	}
-
-	if mod.Owner.EntityID != userID {
-		return false, fmt.Errorf("user with ID %d didn't match with the module", userID)
+	if mod == nil {
+		return false, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
 	}
 
-	if mod.Owner.Type.Label != models.Dev.String() {
-		return false, fmt.Errorf("user with ID %d didn't match with the module type", userID)
+	if !caller.CanManage(mod) {
+		return false, caller.refusal(mod)
 	}
-	return s.deleteModule(userID, modID)
+	return s.deleteModule(caller.UserID, modID)
 }
 
 func (s *ModuleService) SearchByKeywords(tags []string) ([]dto.ModuleDTO, error) {

@@ -127,6 +127,13 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		}
 	}
 
+	// an owner is unique by type, entity and organization (idx_type_entity_org); the old index has no organization, so two organizations would collide
+	if db.db.Migrator().HasIndex(&models.ModuleOwner{}, "idx_type_entity") {
+		if err := db.db.Migrator().DropIndex(&models.ModuleOwner{}, "idx_type_entity"); err != nil {
+			return fmt.Errorf("could not drop the old module owner index idx_type_entity: %s", err.Error())
+		}
+	}
+
 	db.initializeRepositories()
 	error = db.initializeData()
 	return error

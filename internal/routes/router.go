@@ -240,7 +240,7 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 			return err
 		}
 		router.internalPort = internalPort
-		router.internalR = NewInternalEngine(secret, router.addReadRoutes)
+		router.internalR = NewInternalEngine(secret, router.addInternalRoutes)
 	}
 	return nil
 }
@@ -260,6 +260,15 @@ func (router *EvaModuleRepositoryRouter) addReadRoutes(api *gin.RouterGroup) {
 	releases.GET("/:id"+ReleaseSearchEndpoint, router.releaseHandler.SearchByKeywords)
 
 	api.Group(DownloadGroup).GET("/release/:release", router.downloadHandler.DownloadPublicRelease)
+}
+
+// addInternalRoutes is the internal port: the read routes plus the organization's release approval. The role comes from
+// the Wizard (OrgCaller), and the service checks it against the organization that owns the release's module.
+func (router *EvaModuleRepositoryRouter) addInternalRoutes(api *gin.RouterGroup) {
+	router.addReadRoutes(api)
+	org := api.Group(OrgGroup)
+	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", router.releaseHandler.AcceptOrgRelease)
+	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", router.releaseHandler.RejectOrgRelease)
 }
 
 func (router *EvaModuleRepositoryRouter) Run() error {

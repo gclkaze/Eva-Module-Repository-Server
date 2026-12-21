@@ -31,6 +31,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+// notOrgOwnedSQL leaves the modules of organizations out of a public search (inside the query, so counts and pages agree)
+const notOrgOwnedSQL = "modules.owner_id NOT IN (SELECT module_owners.id FROM module_owners JOIN module_owner_types ON module_owner_types.id = module_owners.type_id WHERE module_owner_types.label = 'Organization')"
+
 type ModuleRepository interface {
 	Create(dev *models.Module) error
 	CreateTx(tx *gorm.DB, dev *models.Module) error
@@ -108,7 +111,8 @@ func (r moduleRepository) FindByID(id uint, preload bool) (*models.Module, error
 	if preload {
 		err = r.db.Preload("Owner").Preload("Keywords").Preload("Owner.Type").Preload("Owner.Type").First(&m, id).Error
 	} else {
-		err = r.db.First(&m, id).Error
+		// the owner type is always loaded: the public reads need it to leave organization modules out
+		err = r.db.Preload("Owner").Preload("Owner.Type").First(&m, id).Error
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -223,7 +227,7 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 	whereDescriptionClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("description", tags)
 
 	r.db.
-		Where(whereTitleClause + " OR " + whereReprClause + " OR " + whereDescriptionClause).
+		Where("(" + whereTitleClause + " OR " + whereReprClause + " OR " + whereDescriptionClause + ") AND " + notOrgOwnedSQL).
 		Find(&results)
 
 	whereKeywordsClause := utils.BuildWhereConditionStringForUniqueAttrsContaining("keywords.label", tags)
@@ -236,11 +240,11 @@ func (r moduleRepository) SearchByKeywords(tags []string) ([]models.Module, erro
 			for i := 0; i < len(results); i++ {
 				ids = append(ids, results[i].ID)
 			}
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND modules.id NOT IN ? ", selection, whereKeywordsClause)
+			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND modules.id NOT IN ? AND %s ", selection, whereKeywordsClause, notOrgOwnedSQL)
 			r.db.Raw(q, ids).Scan(&taggedResults)
 
 		} else {
-			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s )", selection, whereKeywordsClause)
+			q := fmt.Sprintf("SELECT %s FROM modules LEFT JOIN module_keywords ON modules.id = module_keywords.module_id LEFT JOIN keywords ON keywords.id = module_keywords.keyword_id WHERE ( %s ) AND %s", selection, whereKeywordsClause, notOrgOwnedSQL)
 			r.db.Raw(q).Scan(&taggedResults)
 		}
 	}
@@ -270,6 +274,7 @@ func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []stri
 	} else {
 		whereQuery = acceptedReleaseConditionQueryPart
 	}
+	whereQuery += " AND " + notOrgOwnedSQL
 
 	var total int64
 	if err = r.db.Model(&models.Module{}).Where(whereQuery, args...).Count(&total).Error; err != nil {

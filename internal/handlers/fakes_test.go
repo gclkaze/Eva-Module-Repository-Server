@@ -181,6 +181,12 @@ func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease)
 }
 
 func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleRelease) *gin.Engine {
+	r, _ := testRouterWithRepo(t, modRepo, rels)
+	return r
+}
+
+// testRouterWithRepo also answers the release repository, so a test can read the status a call left
+func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleRelease) (*gin.Engine, *fakeReleaseRepo) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
@@ -193,7 +199,8 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 
 	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
 	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
-	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, ownershipService, userService, p, nil)
+	relRepo := &fakeReleaseRepo{releases: rels}
+	releaseService := services.NewReleaseService(relRepo, fakeStatusRepo{}, ownershipService, userService, p, nil)
 	moduleService, err := services.NewModuleService(modRepo, userService, p, ownershipService, fakeKeywordRepo{}, releaseService)
 	if err != nil {
 		t.Fatal(err)
@@ -215,12 +222,32 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.Update(c)
 	})
+	api.POST("/supervise/reject/release/:releaseId", releaseHandler.RejectRelease)
+	api.POST("/modules/delete", func(c *gin.Context) {
+		c.Set("userId", uint(5)) // a developer; the public port never sets an organization
+		moduleHandler.Delete(c)
+	})
+	// the internal port: the Wizard's org, role and user headers become the context keys (the real
+	// middleware does the same: routes/internal_test.go); these routes exist on the internal engine only
+	inner := r.Group("/internal/api")
+	inner.Use(func(c *gin.Context) {
+		c.Set("orgId", c.GetHeader("X-Org-ID"))
+		c.Set("orgRole", c.GetHeader("X-Org-Role"))
+		c.Next()
+	})
+	if m := reflect.ValueOf(releaseHandler).MethodByName("AcceptOrgRelease"); m.IsValid() {
+		inner.POST("/org/accept/release/:releaseId", m.Interface().(func(*gin.Context)))
+	}
+	if m := reflect.ValueOf(releaseHandler).MethodByName("RejectOrgRelease"); m.IsValid() {
+		inner.POST("/org/reject/release/:releaseId", m.Interface().(func(*gin.Context)))
+	}
+	inner.POST("/modules/delete", moduleHandler.Delete)
 	api.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
 	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
 	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
 	api.GET("/releases/:id/search", releaseHandler.SearchByKeywords)
 	api.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
-	return r
+	return r, relRepo
 }
 
 func testModule(id uint, repoName string) models.Module {

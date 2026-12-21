@@ -193,7 +193,7 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 func (h DownloadService) RetrieveTarball(mod *models.Module, rel *models.ModuleRelease, filename string, release string) (bool, string, string, error) {
 	if rel.Status.Label == repositories.Pending.String() {
 		//need to check on the user's module to find it, not under releases
-		dmo, err := h.service.GetModuleOwnershipService().FindDeveloperModuleOwner(&mod.Owner)
+		dmo, err := h.service.GetModuleOwnershipService().developerOwnerOf(mod)
 		if err != nil {
 			return false, "", "", err
 		}

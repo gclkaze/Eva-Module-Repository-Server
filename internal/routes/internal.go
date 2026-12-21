@@ -26,7 +26,7 @@ func InternalPort(publicPort string) (string, error) {
 func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin.Engine {
 	r := gin.Default()
 	api := r.Group(APIGroup)
-	api.Use(middleware.InternalAuth(secret))
+	api.Use(middleware.InternalAuth(secret), middleware.OrgCaller())
 	addRoutes(api)
 	return r
 }

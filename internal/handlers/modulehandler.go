@@ -132,15 +132,14 @@ func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 
 func (h *ModuleHandler) Delete(c *gin.Context) {
 	id := c.PostForm("id")
-	userID := c.GetUint("userId")
 	idUint, err := utils.StringToUint(id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid ID format"))
 		return
 	}
-	res, err := h.service.Delete(userID, idUint)
+	res, err := h.service.Delete(callerOf(c), idUint)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't delete module"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't delete module"))
 		return
 	}
 
@@ -189,7 +188,6 @@ func (h *ModuleHandler) Upload(c *gin.Context) {
 }
 
 func (h *ModuleHandler) Update(c *gin.Context) {
-	userID := c.GetUint("userId")
 	modID := c.PostForm("modId")
 	title := c.PostForm("title")
 	repr := c.PostForm("repr")
@@ -217,9 +215,9 @@ func (h *ModuleHandler) Update(c *gin.Context) {
 		return
 	}
 
-	id, err := h.service.UpdateUserModule(userID, modIDUint, title, description, repr, files, tags, c)
+	id, err := h.service.UpdateUserModule(callerOf(c), modIDUint, title, description, repr, files, tags, c)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't update module"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't update module"))
 		return
 	}
 
@@ -227,7 +225,6 @@ func (h *ModuleHandler) Update(c *gin.Context) {
 }
 
 func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
-	userID := c.GetUint("userId")
 	modID := c.PostForm("modId")
 	version := c.PostForm("version")
 	releaseDescription := c.PostForm("description")
@@ -245,13 +242,13 @@ func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
 		shouldInheritTags = true
 	}
 
-	id, err := h.service.SuggestUserModuleRelease(userID, modIDUint, version, releaseDescription, tags, shouldInheritTags)
+	id, err := h.service.SuggestUserModuleRelease(callerOf(c), modIDUint, version, releaseDescription, tags, shouldInheritTags)
 	if errors.Is(err, services.ErrVersionAccepted) {
 		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't suggest module release"))
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't suggest module release"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't suggest module release"))
 		return
 	}
 

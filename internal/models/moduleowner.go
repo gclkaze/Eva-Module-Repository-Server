@@ -30,10 +30,17 @@ type ModuleOwner struct {
 	//	EntityID uint            `json:"entity_id"`
 
 	gorm.Model
-	TypeID   uint `gorm:"uniqueIndex:idx_type_entity"`
-	EntityID uint `gorm:"uniqueIndex:idx_type_entity"`
+	TypeID   uint `gorm:"uniqueIndex:idx_type_entity_org"`
+	EntityID uint `gorm:"uniqueIndex:idx_type_entity_org"`
+	// OrgRef is the platform organization id (a UUID) of an Organization owner; "" for the other owner types
+	OrgRef string `gorm:"size:36;uniqueIndex:idx_type_entity_org"`
 
 	Type ModuleOwnerType `gorm:"foreignKey:TypeID"`
+}
+
+// IsOrganization tells whether the owner is an organization (its Type must be loaded)
+func (o ModuleOwner) IsOrganization() bool {
+	return o.Type.Label == Organization.String()
 }
 
 func NewModuleOwner(t ModuleOwnerType, id uint) *ModuleOwner {
