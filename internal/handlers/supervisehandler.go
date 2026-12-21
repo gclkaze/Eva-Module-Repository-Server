@@ -71,7 +71,7 @@ func (u *SuperviseHandler) CreateDeveloper(c *gin.Context) {
 		return
 	}
 
-	if _, err := u.service.CreateUserWithTemporaryPassword(handle, firstName, lastName, email, req.TemporaryPassword); err != nil {
+	if _, err := u.service.CreateUserWithTemporaryPassword(handle, firstName, lastName, email, req.TemporaryPassword, req.OrgID); err != nil {
 		c.JSON(http.StatusConflict, utils.ErrWithSimpleMessage("Couldn't create the developer, "+err.Error()))
 		return
 	}
