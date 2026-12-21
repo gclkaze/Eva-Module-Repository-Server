@@ -40,9 +40,10 @@ func listedIDs(mods []dto.ModuleDTO) map[uint]bool {
 }
 
 func TestChannelScopeInSQL(t *testing.T) {
-	general := NamedModuleVersionsCreated("chanscope-general", []string{"1.0.0"}, t)
-	a := NamedModuleVersionsCreated("chanscope-a", []string{"1.0.0"}, t)
-	b := NamedModuleVersionsCreated("chanscope-b", []string{"1.0.0"}, t)
+	// (module handles take letters, digits and spaces, no hyphen)
+	general := NamedModuleVersionsCreated("chanscope general", []string{"1.0.0"}, t)
+	a := NamedModuleVersionsCreated("chanscope a", []string{"1.0.0"}, t)
+	b := NamedModuleVersionsCreated("chanscope b", []string{"1.0.0"}, t)
 	ownedBy(a, chanOrgA, t)
 	ownedBy(b, chanOrgB, t)
 
@@ -101,8 +102,8 @@ func TestChannelScopeInSQL(t *testing.T) {
 
 // S5: the author join only counts a developer owner; an organization's module shows its id and no handle
 func TestOrgModuleOwnerTypeInSQL(t *testing.T) {
-	general := NamedModuleVersionsCreated("chanowner-general", []string{"1.0.0"}, t)
-	a := NamedModuleVersionsCreated("chanowner-a", []string{"1.0.0"}, t)
+	general := NamedModuleVersionsCreated("chanowner general", []string{"1.0.0"}, t)
+	a := NamedModuleVersionsCreated("chanowner a", []string{"1.0.0"}, t)
 	ownedBy(a, chanOrgA, t)
 
 	ms := TheTestServer.GetBackend().GetModuleService()
@@ -122,8 +123,8 @@ func TestOwnerIndexCoversTheOrganization(t *testing.T) {
 	db := TheTestServer.GetBackend().GetModuleRepository().GetDB()
 	assert.Equal(t, db.Migrator().HasIndex(&models.ModuleOwner{}, "idx_type_entity"), false)
 	assert.Equal(t, db.Migrator().HasIndex(&models.ModuleOwner{}, "idx_type_entity_org"), true)
-	m1 := NamedModuleVersionsCreated("chanindex-1", []string{"1.0.0"}, t)
-	m2 := NamedModuleVersionsCreated("chanindex-2", []string{"1.0.0"}, t)
+	m1 := NamedModuleVersionsCreated("chanindex one", []string{"1.0.0"}, t)
+	m2 := NamedModuleVersionsCreated("chanindex two", []string{"1.0.0"}, t)
 	ownedBy(m1, chanOrgA, t)
 	ownedBy(m2, chanOrgB, t) // would collide on (Organization, 0) with the old index
 }

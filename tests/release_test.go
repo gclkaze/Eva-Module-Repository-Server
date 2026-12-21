@@ -38,7 +38,7 @@ func TestModuleReleaseAcceptThatDoesNotExist(t *testing.T) {
 	releaseID := utils.GetRandomUintNumber(700)
 
 	rec := ModuleReleaseAccept(releaseID, &res.Value, t, TheTestServer.GetRouter())
-	assert.Equal(t, rec.Code, http.StatusInternalServerError)
+	assert.Equal(t, rec.Code, http.StatusNotFound) // Q8-08-S2: an unknown release is 404 (it was 500)
 	ErrorResultsContains(fmt.Sprintf("couldn't find release with id %d", releaseID), rec, t)
 }
 
