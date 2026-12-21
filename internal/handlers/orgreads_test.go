@@ -163,7 +163,8 @@ func TestOrgModuleShowsItsOwnerType(t *testing.T) {
 		}
 	}
 	_, body = internalA.get(r, "/modules/info?moduleName=orga")
-	if !strings.Contains(body, `"ownerType":"org"`) || strings.Contains(body, `"authorHandle":"ada"`) {
+	// (the releases listed in the answer have their own creator handle; the module's own comes right before "downloads")
+	if !strings.Contains(body, `"ownerType":"org"`) || !strings.Contains(body, `"authorHandle":"","downloads"`) {
 		t.Errorf("org module info: want owner type org and no developer handle, got %s", body)
 	}
 	_, body = publicPort.get(r, "/modules/1")
