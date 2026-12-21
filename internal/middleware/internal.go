@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"os"
-	"strconv"
 
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -14,7 +13,7 @@ const (
 	// InternalSecretEnv names the variable that holds the secret the Wizard sends on the internal port
 	InternalSecretEnv       = "MODREPO_INTERNAL_SECRET"
 	MinInternalSecretLength = 32
-	// OrgContextKey is where InternalAuth leaves the organization (uint) taken from X-Org-ID
+	// OrgContextKey is where InternalAuth leaves the organization (a UUID string) taken from X-Org-ID
 	OrgContextKey = "orgId"
 )
 
@@ -36,12 +35,11 @@ func InternalAuth(secret string) gin.HandlerFunc {
 			return
 		}
 		if h := c.GetHeader("X-Org-ID"); h != "" {
-			id, err := strconv.ParseUint(h, 10, 32)
-			if err != nil || id == 0 {
+			if !utils.IsValidOrgID(h) {
 				c.AbortWithStatusJSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("invalid X-Org-ID"))
 				return
 			}
-			c.Set(OrgContextKey, uint(id))
+			c.Set(OrgContextKey, h)
 		}
 		c.Next()
 	}

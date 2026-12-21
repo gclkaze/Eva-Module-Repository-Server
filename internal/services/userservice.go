@@ -88,11 +88,11 @@ func (s *UserService) Create(handle string, firstName string, lastName string, e
 }
 
 func (s *UserService) CreateUser(handle string, firstName string, lastName string, email string, password string, active bool) (uint, error) {
-	return s.createUser(handle, firstName, lastName, email, password, active, false, 0)
+	return s.createUser(handle, firstName, lastName, email, password, active, false, "")
 }
 
-// CreateUserWithTemporaryPassword adds a developer (linked to the organization orgID, 0 = none) who must change the password on first login
-func (s *UserService) CreateUserWithTemporaryPassword(handle string, firstName string, lastName string, email string, password string, orgID uint) (uint, error) {
+// CreateUserWithTemporaryPassword adds a developer (linked to the organization orgID, "" = none) who must change the password on first login
+func (s *UserService) CreateUserWithTemporaryPassword(handle string, firstName string, lastName string, email string, password string, orgID string) (uint, error) {
 	return s.createUser(handle, firstName, lastName, email, password, true, true, orgID)
 }
 
@@ -118,7 +118,7 @@ func (s *UserService) ChangePassword(userID uint, currentPassword string, newPas
 	return s.accountRepo.SetPassword(userID, string(hash))
 }
 
-func (s *UserService) createUser(handle string, firstName string, lastName string, email string, password string, active bool, mustChangePassword bool, orgID uint) (uint, error) {
+func (s *UserService) createUser(handle string, firstName string, lastName string, email string, password string, active bool, mustChangePassword bool, orgID string) (uint, error) {
 	//the email and the handle need to be unique
 	hFound, err := s.repo.FindByHandle(handle)
 	if err != nil {
