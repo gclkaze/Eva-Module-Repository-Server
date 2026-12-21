@@ -24,10 +24,38 @@ func MigrateReleaseLayout(repo repositories.ReleaseLayoutRepository, releaseFold
 	if err != nil {
 		return fmt.Errorf("release layout migration: could not list the releases: %w", err)
 	}
+	if err := checkSharedOldFolders(repo, releaseFolder, refs); err != nil {
+		return err
+	}
 	for _, ref := range refs {
 		if err := migrateRelease(repo, releaseFolder, ref); err != nil {
 			return fmt.Errorf("release layout migration: release %s@%s of module %d: %w", ref.Repr, ref.Version, ref.ModuleID, err)
 		}
+	}
+	return nil
+}
+
+// checkSharedOldFolders refuses, before anything is moved, when two unrecorded releases share one existing old folder
+// (e.g. "PDF Tools" and "pdf-tools" at the same version): the folder cannot be told apart on disk, so it cannot be moved right.
+func checkSharedOldFolders(repo repositories.ReleaseLayoutRepository, releaseFolder string, refs []repositories.ReleaseLayoutRef) error {
+	owners := map[string]repositories.ReleaseLayoutRef{}
+	for _, ref := range refs {
+		recorded, err := repo.MoveRecorded(ref.ModuleID, ref.Version)
+		if err != nil {
+			return fmt.Errorf("release layout migration: release %s@%s of module %d: %w", ref.Repr, ref.Version, ref.ModuleID, err)
+		}
+		if recorded {
+			continue
+		}
+		from := filepath.Join(releaseFolder, utils.GetRepoName(ref.Repr), ref.Version)
+		if _, err := os.Stat(from); err != nil {
+			continue // gone (or unreadable: migrateRelease reports that)
+		}
+		if first, shared := owners[from]; shared {
+			return fmt.Errorf("release layout migration: releases %s@%s of module %d and %s@%s of module %d share the old folder %s, nothing was moved",
+				first.Repr, first.Version, first.ModuleID, ref.Repr, ref.Version, ref.ModuleID, from)
+		}
+		owners[from] = ref
 	}
 	return nil
 }

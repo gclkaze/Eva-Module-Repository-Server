@@ -160,6 +160,26 @@ func TestMigrationRefusesWhenTheTargetExists(t *testing.T) {
 	}
 }
 
+// two modules whose names give the same old folder cannot be told apart on disk: startup refuses, names both, moves nothing
+func TestMigrationRefusesWhenTwoReleasesShareAnOldFolder(t *testing.T) {
+	folder := t.TempDir()
+	seed(t, folder, map[string]string{"pdf-tools/v1.0.0/dist.tar.gz": "one of them"})
+	layout := &fakeLayoutRepo{refs: []repositories.ReleaseLayoutRef{
+		{ModuleID: 1, Version: "v1.0.0", OwnerID: 3, Repr: "PDF Tools"},
+		{ModuleID: 2, Version: "v1.0.0", OwnerID: 4, Repr: "pdf-tools"},
+	}}
+	err := services.MigrateReleaseLayout(layout, folder)
+	if err == nil || !strings.Contains(err.Error(), "PDF Tools@v1.0.0") || !strings.Contains(err.Error(), "pdf-tools@v1.0.0") {
+		t.Fatalf("error = %v, want one naming both PDF Tools@v1.0.0 and pdf-tools@v1.0.0", err)
+	}
+	if readFile(t, folder, "pdf-tools/v1.0.0/dist.tar.gz") != "one of them" || exists(folder, "owner-3") || exists(folder, "owner-4") {
+		t.Error("something was moved by the refused migration")
+	}
+	if len(layout.moves) != 0 {
+		t.Error("a move was recorded for a refused release")
+	}
+}
+
 // the rename cannot happen (the owner folder's place is taken by a file): startup refuses, the source stays
 func TestMigrationRefusesWhenTheRenameFails(t *testing.T) {
 	folder := t.TempDir()
