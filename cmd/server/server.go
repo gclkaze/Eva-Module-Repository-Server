@@ -26,6 +26,7 @@ import (
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/backend"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/routes"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -105,8 +106,8 @@ func (inst EvaModuleRepositoryServer) GetDeveloperFolder(devID uint) string {
 	return p
 }
 
-func (inst EvaModuleRepositoryServer) GetReleaseBasePathWithName(name string) string {
-	return inst.be.GetModuleService().GetReleaseBasePathWithName(utils.GetRepoName(name))
+func (inst EvaModuleRepositoryServer) GetReleaseBasePath(mod *models.Module) string {
+	return inst.be.GetModuleService().GetReleaseBasePath(mod)
 }
 
 func (inst *EvaModuleRepositoryServer) SetUploadFileLimit(limit int64) int64 {
@@ -116,8 +117,8 @@ func (inst *EvaModuleRepositoryServer) SetUploadFileLimit(limit int64) int64 {
 	return old
 }
 
-func (inst EvaModuleRepositoryServer) GetReleaseBasePathWithNameAndVersion(name string, version string) string {
-	return inst.be.GetModuleService().GetReleaseBasePathWithNameAndVersion(utils.GetRepoName(name), version)
+func (inst EvaModuleRepositoryServer) GetReleaseBasePathWithVersion(mod *models.Module, version string) string {
+	return inst.be.GetModuleService().GetReleaseBasePathWithVersion(mod, version)
 }
 func (inst *EvaModuleRepositoryServer) InitializeWithPropertiesPath(prop string) error {
 	config.InitWithPropertiesPath(prop)

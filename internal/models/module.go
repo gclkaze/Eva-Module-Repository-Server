@@ -27,15 +27,16 @@ import (
 type Module struct {
 	gorm.Model
 	Title       string      `json:"title"`
-	Repr        string      `gorm:"type:varchar(50);uniqueIndex:idx_module_repr" json:"repr"`
+	Repr        string      `gorm:"type:varchar(50);uniqueIndex:idx_module_owner_repr,priority:2" json:"repr"`
 	Description string      `json:"description"`
-	OwnerID     uint        `json:"owner_id"`
+	OwnerID     uint        `gorm:"uniqueIndex:idx_module_owner_repr,priority:1" json:"owner_id"`
 	Owner       ModuleOwner `gorm:"foreignKey:OwnerID"`
 	RepoName    string      `json:"repoName"`
 
 	// filled by the module service for the public shapes, not stored
 	AuthorHandle string `gorm:"-" json:"-"`
 	Downloads    uint64 `gorm:"-" json:"-"`
+	OrgID        string `gorm:"-" json:"-"` // the owning organization's id; "" unless an organization owns the module
 
 	//Releases []ModuleRelease `gorm:"foreignKey:ModuleID"`
 

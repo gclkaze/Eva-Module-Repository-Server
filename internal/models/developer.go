@@ -32,6 +32,7 @@ type Developer struct {
 	UserID      uint        `json:"user_id"`
 	UserAccount UserAccount `gorm:"foreignKey:UserID"`
 	Active      bool        `json:"is_active"`
+	OrgID       string      `json:"org_id" gorm:"type:varchar(36)"` // the platform organization (UUID) the developer belongs to; "" = none
 }
 
 func NewDeveloper(handle string, firstName string, lastName string, userID uint, userAccount UserAccount, active bool) *Developer {

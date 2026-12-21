@@ -126,7 +126,7 @@ func (h *DownloadHandler) DownloadPublicRelease(c *gin.Context) {
 		return
 	}
 	//no token attached, thus the release needs to be on ACCEPT STATUS
-	dest, filename, err := h.service.DownloadPublicRelease(release)
+	dest, filename, err := h.service.DownloadPublicRelease(release, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, err.Error()))
 		return

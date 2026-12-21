@@ -48,7 +48,7 @@ func (h *ModuleHandler) FindByID(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.FindByID(idUint)
+	module, err := h.service.FindByID(idUint, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module"))
 		return
@@ -82,7 +82,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 
 	if release == "" {
 		var module *dto.ModuleEnrichedDTO
-		module, err = h.service.GetModuleInfo(name)
+		module, err = h.service.GetModuleInfo(name, channelOf(c))
 		if err != nil {
 			c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module"))
 			return
@@ -91,7 +91,7 @@ func (h *ModuleHandler) GetModuleInfo(c *gin.Context) {
 		return
 	}
 
-	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release)
+	releaseDTO, err := h.service.GetModuleReleaseInfo(module, release, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't find module and release "+name))
 		return
@@ -122,7 +122,7 @@ func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 		return
 	}
 
-	latest, err := h.service.GetLatestVersions(names)
+	latest, err := h.service.GetLatestVersions(names, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the latest versions"))
 		return
@@ -132,15 +132,14 @@ func (h *ModuleHandler) GetLatestVersions(c *gin.Context) {
 
 func (h *ModuleHandler) Delete(c *gin.Context) {
 	id := c.PostForm("id")
-	userID := c.GetUint("userId")
 	idUint, err := utils.StringToUint(id)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid ID format"))
 		return
 	}
-	res, err := h.service.Delete(userID, idUint)
+	res, err := h.service.Delete(callerOf(c), idUint)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't delete module"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't delete module"))
 		return
 	}
 
@@ -189,7 +188,6 @@ func (h *ModuleHandler) Upload(c *gin.Context) {
 }
 
 func (h *ModuleHandler) Update(c *gin.Context) {
-	userID := c.GetUint("userId")
 	modID := c.PostForm("modId")
 	title := c.PostForm("title")
 	repr := c.PostForm("repr")
@@ -217,9 +215,9 @@ func (h *ModuleHandler) Update(c *gin.Context) {
 		return
 	}
 
-	id, err := h.service.UpdateUserModule(userID, modIDUint, title, description, repr, files, tags, c)
+	id, err := h.service.UpdateUserModule(callerOf(c), modIDUint, title, description, repr, files, tags, c)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't update module"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't update module"))
 		return
 	}
 
@@ -227,7 +225,6 @@ func (h *ModuleHandler) Update(c *gin.Context) {
 }
 
 func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
-	userID := c.GetUint("userId")
 	modID := c.PostForm("modId")
 	version := c.PostForm("version")
 	releaseDescription := c.PostForm("description")
@@ -245,13 +242,13 @@ func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
 		shouldInheritTags = true
 	}
 
-	id, err := h.service.SuggestUserModuleRelease(userID, modIDUint, version, releaseDescription, tags, shouldInheritTags)
+	id, err := h.service.SuggestUserModuleRelease(callerOf(c), modIDUint, version, releaseDescription, tags, shouldInheritTags)
 	if errors.Is(err, services.ErrVersionAccepted) {
 		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't suggest module release"))
 		return
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't suggest module release"))
+		c.JSON(ownerStatus(err), utils.Err(err, "Couldn't suggest module release"))
 		return
 	}
 
@@ -266,7 +263,7 @@ func (h *ModuleHandler) SearchModulesByTags(c *gin.Context) {
 	}
 
 	labels := strings.Split(tagsQuery, ",")
-	modules, err := h.service.SearchByKeywords(labels)
+	modules, err := h.service.SearchByKeywords(labels, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
@@ -319,7 +316,7 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		page, pageSize = 0, 0
 	}
 
-	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize)
+	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return

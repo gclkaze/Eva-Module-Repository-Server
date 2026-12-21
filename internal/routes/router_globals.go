@@ -61,4 +61,9 @@ const (
 	SuperviseGetEndpoint                = "/get"
 	SuperviseGetUsersEndpoint           = "/users"
 	SuperviseCreateDeveloperEndpoint    = "/create/developer"
+
+	// internal port only: an organization's owner or admin approves the releases of the organization's modules
+	OrgGroup                 = "/org"
+	OrgAcceptReleaseEndpoint = "/accept/release"
+	OrgRejectReleaseEndpoint = "/reject/release"
 )

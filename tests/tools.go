@@ -455,7 +455,7 @@ func ModuleVersionsCreated(versions []string, t *testing.T) uint {
 
 		ReleaseFolderShouldExist(true, theRelease, t)
 	}
-	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID)
+	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID, "")
 	assert.Equal(t, err == nil, true)
 
 	sum := 0
@@ -503,7 +503,7 @@ func NamedModuleVersionsCreated(name string, versions []string, t *testing.T) ui
 
 		ReleaseFolderShouldExist(true, theRelease, t)
 	}
-	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID)
+	theReleases, err := TheTestServer.GetBackend().GetReleaseService().GetModuleReleases(modID, "")
 	assert.Equal(t, err == nil, true)
 
 	sum := 0
