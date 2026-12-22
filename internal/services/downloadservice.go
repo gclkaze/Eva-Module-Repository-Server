@@ -193,12 +193,11 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 func (h DownloadService) RetrieveTarball(mod *models.Module, rel *models.ModuleRelease, filename string, release string) (bool, string, string, error) {
 	if rel.Status.Label == repositories.Pending.String() {
 		//need to check on the user's module to find it, not under releases
-		dmo, err := h.service.GetModuleOwnershipService().developerOwnerOf(mod)
+		modPath, err := h.service.sourcePath(mod)
 		if err != nil {
 			return false, "", "", err
 		}
 
-		modPath := h.service.GetModulePath(dmo, mod)
 		theDest, err := h.service.GetReleaseService().CreateTemporaryTarBall(modPath)
 		if err != nil {
 			return false, "", "", fmt.Errorf("couldn't create temporary Release Artifact related to release %s", release)

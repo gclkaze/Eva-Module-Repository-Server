@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,9 +25,33 @@ type fakeModuleRepo struct {
 	modules []models.Module
 	updated []models.Module // modules saved through Update
 
+	developers map[uint]models.Developer // the developers the service knows (by id)
+
 	// folders of the services, set by testRouterWith
 	moduleFolder  string
 	releaseFolder string
+}
+
+// fakeDeveloperRepo knows the developers it is given (nil map: none)
+type fakeDeveloperRepo struct {
+	repositories.DeveloperRepository
+	devs map[uint]models.Developer
+}
+
+func (f fakeDeveloperRepo) FindByID(id uint) (*models.Developer, error) {
+	if d, ok := f.devs[id]; ok {
+		return &d, nil
+	}
+	return nil, nil
+}
+
+// asUser runs a handler as the developer named by the X-Test-User header (the real login middleware sets "userId")
+func asUser(h gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, _ := strconv.Atoi(c.GetHeader("X-Test-User"))
+		c.Set("userId", uint(id))
+		h(c)
+	}
 }
 
 type fakeKeywordRepo struct{ repositories.KeywordRepository }
@@ -110,6 +135,16 @@ func (f *fakeModuleRepo) ReprExistsExcept(ownerID uint, id uint, repr string) (b
 	return false, nil
 }
 
+func (f *fakeModuleRepo) Delete(id uint) (bool, error) {
+	for i := range f.modules {
+		if f.modules[i].ID == id {
+			f.modules = append(f.modules[:i], f.modules[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (f *fakeModuleRepo) Update(mod *models.Module) error {
 	f.updated = append(f.updated, *mod)
 	return nil
@@ -129,6 +164,9 @@ type fakeReleaseRepo struct {
 	repositories.ReleaseRepository
 	releases []models.ModuleRelease
 }
+
+// GetModuleReleasesIDs: the module's releases are not deleted one by one here
+func (f *fakeReleaseRepo) GetModuleReleasesIDs(id uint) ([]uint, error) { return nil, nil }
 
 func (f *fakeReleaseRepo) forModule(modID uint, accepted bool) []models.ModuleRelease {
 	var out []models.ModuleRelease
@@ -245,7 +283,7 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 	p.Set("release_folder", modRepo.releaseFolder)
 	p.Set("dev_folder", "dev")
 
-	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
+	userService := services.NewUserService(fakeDeveloperRepo{devs: modRepo.developers}, fakeAccountRepo{}, nil, nil, p)
 	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
 	relRepo := &fakeReleaseRepo{releases: rels}
 	releaseService := services.NewReleaseService(relRepo, fakeStatusRepo{}, ownershipService, userService, p, nil)
@@ -282,6 +320,10 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 		moduleHandler.Update(c)
 	})
 	api.POST("/supervise/reject/release/:releaseId", releaseHandler.RejectRelease)
+	// the logged-in developer is named by a header; the public port never sets an organization
+	api.POST("/as/modules/update", asUser(moduleHandler.Update))
+	api.POST("/as/modules/delete", asUser(moduleHandler.Delete))
+	api.POST("/as/modules/upload", asUser(moduleHandler.Upload))
 	api.POST("/modules/delete", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // a developer; the public port never sets an organization
 		moduleHandler.Delete(c)

@@ -45,6 +45,8 @@ type ReleaseRepository interface {
 	SearchModuleReleasesByTags(id uint, tags []string) ([]models.ModuleRelease, error)
 	GetModuleReleasesWithStatus(id uint, statusID uint) ([]models.ModuleRelease, error)
 	GetModuleReleaseWithStatus(modID uint, releaseID uint, statusID uint) (*models.ModuleRelease, error)
+	// the releases with that status of the modules owned by the organization, oldest first
+	GetOrgReleasesWithStatus(orgRef string, statusID uint) ([]models.ModuleRelease, error)
 	GetMaxID() (uint, error)
 	GetCount() (int64, error)
 	FindByModuleIDAndVersionExceptOne(ID uint, modID uint, version string) (*models.ModuleRelease, error)
@@ -252,6 +254,20 @@ func (r releaseRepository) FindByModuleIDAndVersionExceptOne(ID uint, modID uint
 	}
 
 	return &result, nil
+}
+
+func (r releaseRepository) GetOrgReleasesWithStatus(orgRef string, statusID uint) ([]models.ModuleRelease, error) {
+	var results []models.ModuleRelease
+	err := r.db.Preload("Creator").
+		Joins("JOIN modules ON modules.id = module_releases.module_id AND modules.deleted_at IS NULL").
+		Joins("JOIN module_owners ON module_owners.id = modules.owner_id").
+		Joins("JOIN module_owner_types ON module_owner_types.id = module_owners.type_id").
+		Where("module_owner_types.label = ? AND module_owners.org_ref = ? AND module_releases.status_id = ?", models.Organization.String(), orgRef, statusID).
+		Order("module_releases.created_at ASC, module_releases.id ASC").Find(&results).Error
+	if err != nil {
+		return nil, err
+	}
+	return results, nil
 }
 
 func (r releaseRepository) GetModuleReleasesWithStatus(id uint, statusID uint) ([]models.ModuleRelease, error) {

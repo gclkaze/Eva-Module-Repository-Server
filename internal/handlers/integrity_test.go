@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,21 @@ func (integrityStatRepo) Create(rel *models.ModuleRelease) (*models.ReleaseStati
 type integrityReleaseRepo struct {
 	repositories.ReleaseRepository
 	releases []models.ModuleRelease
+	modules  []models.Module // to tell whose a release is
+}
+
+// GetOrgReleasesWithStatus answers like the SQL: the releases with the status of the modules the organization owns, oldest first
+func (f *integrityReleaseRepo) GetOrgReleasesWithStatus(orgRef string, statusID uint) ([]models.ModuleRelease, error) {
+	var out []models.ModuleRelease
+	for _, r := range f.releases {
+		for _, m := range f.modules {
+			if m.ID == r.ModuleID && m.Owner.IsOrganization() && m.Owner.OrgRef == orgRef && r.StatusID == statusID {
+				out = append(out, r)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
 }
 
 func (f *integrityReleaseRepo) Create(rel *models.ModuleRelease) error {
@@ -143,10 +159,16 @@ type integrityEnv struct {
 
 // newIntegrityEnv serves module 1 (owner user 5) whose working copy holds one file, with the given releases already stored.
 func newIntegrityEnv(t *testing.T, releases []models.ModuleRelease) *integrityEnv {
+	return newIntegrityEnvFor(t, releases, testModule(1, "alpha"), "dev/0/1", nil)
+}
+
+// newIntegrityEnvFor serves module mod (id 1) whose working copy is at srcRel under the module folder;
+// developers are the accounts the developer lookup knows.
+func newIntegrityEnvFor(t *testing.T, releases []models.ModuleRelease, mod models.Module, srcRel string, developers map[uint]models.Developer, more ...models.Module) *integrityEnv {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	modRepo := &fakeModuleRepo{modules: []models.Module{testModule(1, "alpha")}}
+	modRepo := &fakeModuleRepo{modules: append([]models.Module{mod}, more...)}
 	p := properties.NewProperties()
 	modRepo.moduleFolder = t.TempDir()
 	modRepo.releaseFolder = t.TempDir()
@@ -155,7 +177,7 @@ func newIntegrityEnv(t *testing.T, releases []models.ModuleRelease) *integrityEn
 	p.Set("dev_folder", "dev")
 
 	// the working copy of module 1: developer 0 (the fake owner lookup), module 1
-	devCopy := filepath.Join(modRepo.moduleFolder, "dev", "0", "1")
+	devCopy := filepath.Join(modRepo.moduleFolder, filepath.FromSlash(srcRel))
 	if err := os.MkdirAll(devCopy, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -163,8 +185,8 @@ func newIntegrityEnv(t *testing.T, releases []models.ModuleRelease) *integrityEn
 		t.Fatal(err)
 	}
 
-	repo := &integrityReleaseRepo{releases: releases}
-	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
+	repo := &integrityReleaseRepo{releases: releases, modules: modRepo.modules}
+	userService := services.NewUserService(fakeDeveloperRepo{devs: developers}, fakeAccountRepo{}, nil, nil, p)
 	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
 	releaseService := services.NewReleaseService(repo, integrityStatusRepo{}, ownershipService, userService, p, integrityStatRepo{})
 	moduleService, err := services.NewModuleService(modRepo, userService, p, ownershipService, fakeKeywordRepo{}, releaseService)
@@ -180,7 +202,16 @@ func newIntegrityEnv(t *testing.T, releases []models.ModuleRelease) *integrityEn
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.SuggestRelease(c)
 	})
+	api.POST("/as/modules/suggest", asUser(moduleHandler.SuggestRelease))
 	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
+	inner := r.Group("/internal/api")
+	inner.Use(func(c *gin.Context) {
+		c.Set("orgId", c.GetHeader("X-Org-ID"))
+		c.Set("orgRole", c.GetHeader("X-Org-Role"))
+		c.Next()
+	})
+	inner.POST("/org/accept/release/:releaseId", releaseHandler.AcceptOrgRelease)
+	inner.GET("/org/pending/releases", releaseHandler.PendingOrgReleases)
 	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
 	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
 	return &integrityEnv{router: r, repo: repo, releaseFolder: modRepo.releaseFolder}

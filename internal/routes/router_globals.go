@@ -66,4 +66,6 @@ const (
 	OrgGroup                 = "/org"
 	OrgAcceptReleaseEndpoint = "/accept/release"
 	OrgRejectReleaseEndpoint = "/reject/release"
+	// GET /api/org/pending/releases
+	OrgPendingReleasesEndpoint = "/pending/releases"
 )

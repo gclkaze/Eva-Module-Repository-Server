@@ -43,6 +43,11 @@ func (o ModuleOwner) IsOrganization() bool {
 	return o.Type.Label == Organization.String()
 }
 
+// NewOrgModuleOwner is the owner row of an organization: no entity id, the organization id in OrgRef
+func NewOrgModuleOwner(t ModuleOwnerType, orgRef string) *ModuleOwner {
+	return &ModuleOwner{TypeID: t.ID, Type: t, OrgRef: orgRef}
+}
+
 func NewModuleOwner(t ModuleOwnerType, id uint) *ModuleOwner {
 	return &ModuleOwner{TypeID: t.ID, Type: t, EntityID: id}
 }
