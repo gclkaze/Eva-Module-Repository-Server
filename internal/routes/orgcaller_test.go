@@ -96,6 +96,10 @@ func TestPublicCodeNeverReadsTheOrgRoleHeader(t *testing.T) {
 	if i < 0 || strings.Count(text, "AcceptOrgRelease") != 1 || strings.Index(text, "AcceptOrgRelease") < i {
 		t.Error("router.go: AcceptOrgRelease must appear once, inside addInternalRoutes")
 	}
+	// the pending-releases list is wired there too, so the public port answers 404 for it
+	if strings.Count(text, "PendingOrgReleases") != 1 || strings.Index(text, "PendingOrgReleases") < i {
+		t.Error("router.go: PendingOrgReleases must appear once, inside addInternalRoutes")
+	}
 	if strings.Count(text, "NewInternalEngine(secret, router.addInternalRoutes)") != 1 {
 		t.Error("router.go: the internal engine must be built with addInternalRoutes")
 	}

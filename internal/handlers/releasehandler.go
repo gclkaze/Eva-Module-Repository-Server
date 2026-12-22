@@ -91,6 +91,16 @@ func (h *ReleaseHandler) RejectOrgRelease(c *gin.Context) {
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was rejected successfully"))
 }
 
+// PendingOrgReleases answers the organization's owner or admin with the releases waiting for approval (internal port only)
+func (h *ReleaseHandler) PendingOrgReleases(c *gin.Context) {
+	releases, err := h.service.PendingOrgReleases(callerOf(c))
+	if err != nil {
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't list the pending releases"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(gin.H{"releases": releases}, "Pending releases retrieved successfully"))
+}
+
 func (h *ReleaseHandler) AcceptOrgRelease(c *gin.Context) {
 	releaseID, err := utils.StringToUint(c.Param("releaseId"))
 	if err != nil {

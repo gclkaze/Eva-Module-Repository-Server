@@ -267,6 +267,7 @@ func (router *EvaModuleRepositoryRouter) addReadRoutes(api *gin.RouterGroup) {
 func (router *EvaModuleRepositoryRouter) addInternalRoutes(api *gin.RouterGroup) {
 	router.addReadRoutes(api)
 	org := api.Group(OrgGroup)
+	org.GET(OrgPendingReleasesEndpoint, router.releaseHandler.PendingOrgReleases)
 	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", router.releaseHandler.AcceptOrgRelease)
 	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", router.releaseHandler.RejectOrgRelease)
 }

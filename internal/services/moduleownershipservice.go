@@ -62,6 +62,22 @@ func (s *ModuleOwnershipService) CreateModuleOwnerTx(tx *gorm.DB, t models.Modul
 	return s.moduleOwnerRepo.Create(typ, entityID)
 }
 
+func (s *ModuleOwnershipService) GetOrgModuleOwner(orgRef string) (*models.ModuleOwner, error) {
+	typ, err := s.moduleOwnerTypeRepo.FindByLabel(models.Organization.String())
+	if err != nil {
+		return nil, err
+	}
+	return s.moduleOwnerRepo.FindOrg(typ, orgRef)
+}
+
+func (s *ModuleOwnershipService) CreateOrgModuleOwnerTx(tx *gorm.DB, orgRef string) (*models.ModuleOwner, error) {
+	typ, err := s.moduleOwnerTypeRepo.FindByLabelTx(tx, models.Organization.String())
+	if err != nil {
+		return nil, err
+	}
+	return s.moduleOwnerRepo.CreateOrg(typ, orgRef)
+}
+
 func (s *ModuleOwnershipService) CreateDeveloperModuleOwner(d *models.Developer, mo *models.ModuleOwner) (*models.DeveloperModuleOwner, error) {
 	return s.devModuleOwnerRepo.Create(d, mo)
 }

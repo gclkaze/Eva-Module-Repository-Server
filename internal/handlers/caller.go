@@ -9,14 +9,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ownerStatus: a caller who is no owner or member of the owner is 403; an organization module meeting code that needs a
-// developer's source folder is 501 (not built yet); anything else 500.
+// ownerStatus: a caller who is no owner or member of the owner is 403; anything else 500.
 func ownerStatus(err error) int {
-	switch {
-	case errors.Is(err, services.ErrNotOwner):
+	if errors.Is(err, services.ErrNotOwner) {
 		return http.StatusForbidden
-	case errors.Is(err, services.ErrOrgModuleNoSource):
-		return http.StatusNotImplemented
 	}
 	return http.StatusInternalServerError
 }

@@ -15,9 +15,8 @@ const (
 	OrgRoleMember = "member"
 )
 
-// ErrOrgModuleNoSource is the answer where an organization-owned module meets code that needs the source folder
-// or the creating developer of a developer-owned module.
-var ErrOrgModuleNoSource = errors.New("this module is owned by an organization: it has no developer source folder")
+// ErrNoOrgLink is the answer to "for my organization" from a developer whose account is not linked to an organization.
+var ErrNoOrgLink = errors.New("this developer account is not linked to an organization: ask an organization admin to link it before publishing for the organization")
 
 // Caller is who asks. A login on the public port sets only UserID (a developer id); the internal port sets
 // OrgID and OrgRole from the Wizard. The public port never sets OrgID, so it never matches an organization.
@@ -37,7 +36,12 @@ func (c Caller) CanManage(mod *models.Module) bool {
 
 // IsAdminOf tells whether the caller is an owner or admin of the organization that owns the module.
 func (c Caller) IsAdminOf(mod *models.Module) bool {
-	return mod.Owner.IsOrganization() && c.CanManage(mod) && (c.OrgRole == OrgRoleOwner || c.OrgRole == OrgRoleAdmin)
+	return mod.Owner.IsOrganization() && c.CanManage(mod) && c.IsOrgAdmin()
+}
+
+// IsOrgAdmin tells whether the caller is an owner or admin of the organization the Wizard sent
+func (c Caller) IsOrgAdmin() bool {
+	return c.OrgID != "" && (c.OrgRole == OrgRoleOwner || c.OrgRole == OrgRoleAdmin)
 }
 
 // ErrNotOwner is wrapped by the refusal of a caller who is neither the owning developer nor a member of the owning organization
@@ -63,17 +67,49 @@ func scopedModule(mod *models.Module, err error, org string) (*models.Module, er
 }
 
 // developerOwnerOf is FindDeveloperModuleOwner for the code that needs the developer's source folder:
-// an organization-owned module has none, and answers ErrOrgModuleNoSource instead of a nil owner.
+// a developer-owned module's owner link, or an error instead of a nil owner.
 func (s ModuleOwnershipService) developerOwnerOf(mod *models.Module) (*models.DeveloperModuleOwner, error) {
 	dmo, err := s.FindDeveloperModuleOwner(&mod.Owner)
 	if err != nil {
 		return nil, err
 	}
 	if dmo == nil {
-		if mod.Owner.IsOrganization() {
-			return nil, ErrOrgModuleNoSource
-		}
 		return nil, fmt.Errorf("module %d has no developer owner", mod.ID)
 	}
 	return dmo, nil
+}
+
+// linkedTo returns the caller with the organization of the developer's own record when the module is an organization's
+// and the call names none (the public port): the link comes from the account, never from the request.
+func (s *ModuleService) linkedTo(caller Caller, mod *models.Module) (Caller, error) {
+	if caller.OrgID == "" && caller.UserID != 0 && mod.Owner.IsOrganization() {
+		dev, err := s.developerService.FindByID(caller.UserID)
+		if err != nil {
+			return caller, err
+		}
+		if dev != nil {
+			caller.OrgID = dev.OrgID
+		}
+	}
+	return caller, nil
+}
+
+// orgFolder is the folder of the organizations' source folders under the module folder: <orgFolder>/<org id>/<module id>
+const orgFolder = "orgs"
+
+func (s ModuleService) orgSourcePath(mod *models.Module) string {
+	return fmt.Sprintf("%s/%s/%s/%d", s.moduleFolder, orgFolder, mod.Owner.OrgRef, mod.ID)
+}
+
+// sourcePath is the working folder of a module: the developer's (dev folder/<developer id>/<module id>) or,
+// for an organization's module, the organization's.
+func (s ModuleService) sourcePath(mod *models.Module) (string, error) {
+	if mod.Owner.IsOrganization() {
+		return s.orgSourcePath(mod), nil
+	}
+	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	if err != nil {
+		return "", err
+	}
+	return s.GetModulePath(dmo, mod), nil
 }

@@ -287,12 +287,11 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 		return 0, err
 	}
 
-	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	dev, err := s.creatorOf(userID, mod)
 	if err != nil {
 		return 0, err
 	}
 
-	dev := dmo.Developer
 	var newRelease *models.ModuleRelease
 	if releaseDescription == "" && len(tags) == 0 {
 		newRelease = models.NewModuleReleaseFromModule(mod, version, *st, sz, dev)
@@ -323,6 +322,26 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 	}
 
 	return newRelease.ID, nil
+}
+
+// creatorOf is the developer a new release is credited to: a developer's module has its owner developer; an
+// organization's module is released by the developer who suggests it.
+func (s *ReleaseService) creatorOf(userID uint, mod *models.Module) (models.Developer, error) {
+	if mod.Owner.IsOrganization() {
+		dev, err := s.userService.FindByID(userID)
+		if err != nil {
+			return models.Developer{}, err
+		}
+		if dev == nil {
+			return models.Developer{}, fmt.Errorf("user %d is not a developer: %w", userID, ErrNotOwner)
+		}
+		return *dev, nil
+	}
+	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	if err != nil {
+		return models.Developer{}, err
+	}
+	return dmo.Developer, nil
 }
 
 func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint, org string) (*dto.ReleaseDTO, error) {
@@ -465,6 +484,36 @@ func (s *ReleaseService) requireOrgAdmin(caller Caller, releaseID uint) error {
 	return nil
 }
 
+// PendingOrgReleases lists the pending releases of the caller's organization's modules, oldest first: owner or admin only.
+func (s *ReleaseService) PendingOrgReleases(caller Caller) ([]dto.PendingOrgReleaseDTO, error) {
+	if !caller.IsOrgAdmin() {
+		return nil, ErrNotOrgAdmin
+	}
+	st, err := s.statusRepo.GetStatus(repositories.Pending)
+	if err != nil {
+		return nil, err
+	}
+	rels, err := s.repo.GetOrgReleasesWithStatus(caller.OrgID, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []dto.PendingOrgReleaseDTO{}
+	for _, rel := range rels {
+		mod, err := s.moduleService.GetModule(rel.ModuleID)
+		if err != nil {
+			return nil, err
+		}
+		if mod == nil {
+			continue
+		}
+		out = append(out, dto.PendingOrgReleaseDTO{
+			ReleaseID: rel.ID, Module: mod.RepoName, Title: mod.Title, Version: rel.Version,
+			Developer: rel.Creator.Handle, SubmittedAt: rel.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return out, nil
+}
+
 func (s *ReleaseService) AcceptModuleRelease(userID uint, releaseID uint) (uint, error) {
 	if err := s.requireGeneral(releaseID); err != nil {
 		return 0, err
@@ -528,7 +577,7 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 		s.logger.Errorf("release service", "couldnt find module with module ID %d", rel.ModuleID)
 		return err
 	}
-	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	modPath, err := s.moduleService.sourcePath(mod)
 	if err != nil {
 		s.logger.Errorf("release service", "couldnt find module owner with module owner ID %d", mod.OwnerID)
 		return err
@@ -538,7 +587,6 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 	store := s.moduleService.releaseStore
 	dest := s.moduleService.releaseName(mod, rel)
 
-	modPath := s.moduleService.GetModulePath(dmo, mod)
 	src, err := evastorage.NewLocal(modPath)
 	if err != nil {
 		return err

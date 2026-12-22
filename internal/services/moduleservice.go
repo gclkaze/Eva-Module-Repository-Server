@@ -157,8 +157,17 @@ func (s *ModuleService) CreateModuleTx(
 	repr string,
 	files []*multipart.FileHeader,
 	tags string,
+	forOrg bool,
 	c *gin.Context,
 ) (uint, error) {
+
+	if forOrg {
+		if dev, err := s.developerService.FindByID(userID); err != nil {
+			return 0, err
+		} else if dev == nil || dev.OrgID == "" {
+			return 0, ErrNoOrgLink
+		}
+	}
 
 	if files == nil {
 		return 0, fmt.Errorf("no module file was provided")
@@ -201,28 +210,13 @@ func (s *ModuleService) CreateModuleTx(
 			return err
 		}
 
-		owner, err = s.ownershipService.GetModuleOwner(models.Dev, dev.ID)
+		if forOrg {
+			owner, err = s.orgOwnerTx(tx, dev.OrgID)
+		} else {
+			owner, dmo, err = s.developerOwnerTx(tx, dev)
+		}
 		if err != nil {
 			return err
-		}
-		if owner == nil {
-			owner, err = s.ownershipService.CreateModuleOwnerTx(tx, models.Dev, dev.ID)
-			if err != nil {
-				return err
-			}
-		} else {
-			dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
-			if err != nil {
-				return err
-			}
-		}
-		// deleting a module removes the developer's dmo link but keeps the owner (deleteModule),
-		// so an existing owner can have no dmo: create it again
-		if dmo == nil {
-			dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
-			if err != nil {
-				return err
-			}
 		}
 
 		// the module name is unique per owner
@@ -250,7 +244,11 @@ func (s *ModuleService) CreateModuleTx(
 		}
 
 		// prepare path, but DO NOT create folders yet
-		modPath = s.GetModulePath(dmo, mod)
+		if forOrg {
+			modPath = s.orgSourcePath(mod)
+		} else {
+			modPath = s.GetModulePath(dmo, mod)
+		}
 
 		if utils.FolderExists(modPath) {
 			return fmt.Errorf("module path exists %s", modPath)
@@ -263,14 +261,7 @@ func (s *ModuleService) CreateModuleTx(
 		return 0, err
 	}
 
-	devPath := s.GetDevPath(dev)
-	if !utils.FolderExists(devPath) {
-		if err := utils.CreateFolder(devPath); err != nil {
-			return 0, err
-		}
-	}
-
-	if err := utils.CreateFolder(modPath); err != nil {
+	if err := utils.CreateFolderPath(modPath); err != nil {
 		return 0, err
 	}
 
@@ -285,6 +276,44 @@ func (s *ModuleService) CreateModuleTx(
 	}
 
 	return mod.ID, nil
+}
+
+// developerOwnerTx is the developer's module owner and its link to the developer, created when missing
+func (s *ModuleService) developerOwnerTx(tx *gorm.DB, dev *models.Developer) (*models.ModuleOwner, *models.DeveloperModuleOwner, error) {
+	owner, err := s.ownershipService.GetModuleOwner(models.Dev, dev.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var dmo *models.DeveloperModuleOwner
+	if owner == nil {
+		owner, err = s.ownershipService.CreateModuleOwnerTx(tx, models.Dev, dev.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else {
+		dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	// deleting a module removes the developer's dmo link but keeps the owner (deleteModule),
+	// so an existing owner can have no dmo: create it again
+	if dmo == nil {
+		dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return owner, dmo, nil
+}
+
+// orgOwnerTx is the organization's module owner, created at its first module
+func (s *ModuleService) orgOwnerTx(tx *gorm.DB, orgID string) (*models.ModuleOwner, error) {
+	owner, err := s.ownershipService.GetOrgModuleOwner(orgID)
+	if err != nil || owner != nil {
+		return owner, err
+	}
+	return s.ownershipService.CreateOrgModuleOwnerTx(tx, orgID)
 }
 
 func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string, descr string, repr string, files []*multipart.FileHeader, tags string, c *gin.Context) (uint, error) {
@@ -314,8 +343,13 @@ func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string
 		return 0, err
 	}
 
-	if !s.releaseService.userService.UserHasPermission(userID, models.UpdateModules) && !caller.CanManage(mod) {
-		return 0, caller.refusal(mod)
+	if !s.releaseService.userService.UserHasPermission(userID, models.UpdateModules) {
+		if caller, err = s.linkedTo(caller, mod); err != nil {
+			return 0, err
+		}
+		if !caller.CanManage(mod) {
+			return 0, caller.refusal(mod)
+		}
 	}
 
 	labels, err := utils.ParseTags(tags)
@@ -327,7 +361,7 @@ func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string
 		return 0, err
 	}
 
-	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	modPath, err := s.sourcePath(mod)
 	if err != nil {
 		return 0, err
 	}
@@ -339,9 +373,8 @@ func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string
 		return 0, err
 	}
 
-	modPath := s.GetModulePath(dmo, mod)
 	if !utils.FolderExists(modPath) {
-		utils.CreateFolder(modPath)
+		utils.CreateFolderPath(modPath)
 	} else {
 		utils.CleanFolder(modPath)
 	}
@@ -362,12 +395,11 @@ func (s *ModuleService) UpdateUserModule(caller Caller, modID uint, title string
 
 func (s ModuleService) GetFolderSize(mod *models.Module) (int64, error) {
 
-	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	modPath, err := s.sourcePath(mod)
 	if err != nil {
 		return 0, err
 	}
 
-	modPath := s.GetModulePath(dmo, mod)
 	if !utils.FolderExists(modPath) {
 		err = fmt.Errorf("module path does not exist %s", modPath)
 		return 0, err
@@ -390,6 +422,9 @@ func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, vers
 		return 0, fmt.Errorf("couldn't find module with id %d that was suggested by user %d", modID, userID)
 	}
 
+	if caller, err = s.linkedTo(caller, mod); err != nil {
+		return 0, err
+	}
 	if !caller.CanManage(mod) {
 		return 0, caller.refusal(mod)
 	}
@@ -615,16 +650,15 @@ func (s *ModuleService) deleteModule(userID uint, modID uint) (bool, error) {
 	if mod == nil {
 		return false, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
 	}
-	// before anything is deleted: an organization-owned module has no developer folder to delete here
-	dmo, dmoErr := s.ownershipService.developerOwnerOf(mod)
-	if dmoErr != nil {
-		return false, dmoErr
+	// before anything is deleted: the module's source folder must be known
+	modPath, pathErr := s.sourcePath(mod)
+	if pathErr != nil {
+		return false, pathErr
 	}
 
 	res, err := s.deleteModuleReleases(userID, modID)
 	if res && err == nil {
 		//let's delete also the module's folder
-		modPath := s.GetModulePath(dmo, mod)
 		modDeletionRes, modDeletionErr := s.repo.Delete(modID)
 		if modDeletionErr != nil {
 			return false, modDeletionErr
@@ -666,6 +700,9 @@ func (s *ModuleService) Delete(caller Caller, modID uint) (bool, error) {
 		return false, fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
 	}
 
+	if caller, err = s.linkedTo(caller, mod); err != nil {
+		return false, err
+	}
 	if !caller.CanManage(mod) {
 		return false, caller.refusal(mod)
 	}

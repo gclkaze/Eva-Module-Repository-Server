@@ -177,20 +177,20 @@ func TestOrgAdminApprovesOwnOrgReleases(t *testing.T) {
 }
 
 // the ownership check: a member of the owning organization passes it, a developer with the same id or another
-// organization's member does not (the folder part of an organization module is not built yet: ErrOrgModuleNoSource)
+// organization's member does not.
 func TestOwnershipCheckAcceptsOrgMembersOnly(t *testing.T) {
 	r, _ := orgEnv(t)
 	form := url.Values{"id": {"2"}}
-	const passedTheCheck = http.StatusNotImplemented // the check let the member through; the developer folder part is not built
+	const passedTheCheck = http.StatusOK // the member's delete went through (last: it removes the module)
 	const refused = http.StatusForbidden
 	for _, tc := range []struct {
 		name, path, org string
 		want            int
 	}{
-		{"a member of the owning org", "/internal/api/modules/delete", orgA, passedTheCheck},
 		{"a member of another org", "/internal/api/modules/delete", orgB, refused},
 		{"a caller without an org", "/internal/api/modules/delete", "", refused},
 		{"developer 5 on the public port", "/api/modules/delete", "", refused},
+		{"a member of the owning org", "/internal/api/modules/delete", orgA, passedTheCheck},
 	} {
 		code, body := send(r, http.MethodPost, tc.path, map[string]string{"X-Org-ID": tc.org, "X-Org-Role": "member"}, form)
 		if code != tc.want {

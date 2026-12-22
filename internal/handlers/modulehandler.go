@@ -178,7 +178,13 @@ func (h *ModuleHandler) Upload(c *gin.Context) {
 	}
 
 	// Call service to create module
-	id, err := h.service.CreateModuleTx(userID, title, description, repr, files, tags, c)
+	// forOrg=1: the module belongs to the organization the developer's account is linked to (never an id from the request)
+	forOrg := c.PostForm("forOrg") == "1"
+	id, err := h.service.CreateModuleTx(userID, title, description, repr, files, tags, forOrg, c)
+	if errors.Is(err, services.ErrNoOrgLink) {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage(err.Error()))
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't upload module"))
 		return
