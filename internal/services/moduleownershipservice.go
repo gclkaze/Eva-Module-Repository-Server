@@ -70,6 +70,10 @@ func (s *ModuleOwnershipService) GetOrgModuleOwner(orgRef string) (*models.Modul
 	return s.moduleOwnerRepo.FindOrg(typ, orgRef)
 }
 
+func (s *ModuleOwnershipService) DeleteModuleOwner(owner *models.ModuleOwner) error {
+	return s.moduleOwnerRepo.Delete(owner.ID)
+}
+
 func (s *ModuleOwnershipService) CreateOrgModuleOwnerTx(tx *gorm.DB, orgRef string) (*models.ModuleOwner, error) {
 	typ, err := s.moduleOwnerTypeRepo.FindByLabelTx(tx, models.Organization.String())
 	if err != nil {

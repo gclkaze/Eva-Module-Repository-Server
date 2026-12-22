@@ -4,6 +4,7 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/gclkaze/evamodulerepositoryserver/internal/handlers"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/middleware"
 	"github.com/gin-gonic/gin"
 )
@@ -29,4 +30,11 @@ func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin
 	api.Use(middleware.InternalAuth(secret), middleware.OrgCaller())
 	addRoutes(api)
 	return r
+}
+
+// AddPurgeRoutes adds the purge routes (POST /internal/purge/prepare and /delete) to the internal engine, behind the internal secret.
+func AddPurgeRoutes(r *gin.Engine, secret string, purge *handlers.PurgeHandler) {
+	g := r.Group("/internal/purge", middleware.InternalAuth(secret))
+	g.POST("/prepare", purge.Prepare)
+	g.POST("/delete", purge.Delete)
 }
