@@ -12,6 +12,8 @@ type ModuleEnrichedDTO struct {
 	Tags         []string     `json:"tags" binding:"required"`
 	AuthorHandle string       `json:"authorHandle"`
 	Downloads    uint64       `json:"downloads"`
+	OwnerType    string       `json:"ownerType,omitempty"`
+	OrgID        string       `json:"orgId,omitempty"`
 	ReleaseInfo  []ReleaseDTO `json:"releases_info" binding:"required"`
 }
 
@@ -25,7 +27,7 @@ func NewModuleEnrichedDTO(module *models.Module, moduleReleases []models.ModuleR
 	for i := range moduleReleases {
 		releaseInfo = append(releaseInfo, *NewReleaseDTO(moduleReleases[i]))
 	}
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, ReleaseInfo: releaseInfo}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: releaseInfo}
 }
 
 func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []ReleaseDTO) *ModuleEnrichedDTO {
@@ -34,5 +36,5 @@ func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []
 		tags = append(tags, module.Keywords[i].Label)
 	}
 
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, ReleaseInfo: moduleReleases}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: moduleReleases}
 }
