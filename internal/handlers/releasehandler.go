@@ -55,10 +55,64 @@ func (h *ReleaseHandler) RejectRelease(c *gin.Context) {
 
 	result, err := h.service.RejectModuleRelease(userID, releaseIDUint)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't reject module release"))
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't reject module release"))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was rejected successfully"))
+}
+
+// approvalStatus: an organization's release through the platform route, or a caller who is no admin of the
+// organization, is 403; an unknown release or module 404; a version already accepted 409.
+func approvalStatus(err error) int {
+	switch {
+	case errors.Is(err, services.ErrOrgRelease), errors.Is(err, services.ErrNotOrgAdmin):
+		return http.StatusForbidden
+	case errors.Is(err, utils.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, services.ErrVersionAccepted):
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
+}
+
+// RejectOrgRelease and AcceptOrgRelease are on the internal port only: the organization owner or admin
+// (role from the Wizard) approves the releases of their own organization's modules.
+func (h *ReleaseHandler) RejectOrgRelease(c *gin.Context) {
+	releaseID, err := utils.StringToUint(c.Param("releaseId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid Release ID format"))
+		return
+	}
+	result, err := h.service.RejectOrgModuleRelease(callerOf(c), releaseID)
+	if err != nil {
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't reject module release"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was rejected successfully"))
+}
+
+// PendingOrgReleases answers the organization's owner or admin with the releases waiting for approval (internal port only)
+func (h *ReleaseHandler) PendingOrgReleases(c *gin.Context) {
+	releases, err := h.service.PendingOrgReleases(callerOf(c))
+	if err != nil {
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't list the pending releases"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(gin.H{"releases": releases}, "Pending releases retrieved successfully"))
+}
+
+func (h *ReleaseHandler) AcceptOrgRelease(c *gin.Context) {
+	releaseID, err := utils.StringToUint(c.Param("releaseId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid Release ID format"))
+		return
+	}
+	result, err := h.service.AcceptOrgModuleRelease(callerOf(c), releaseID)
+	if err != nil {
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))
 }
 
 func (h *ReleaseHandler) FindRelease(c *gin.Context) {
@@ -76,7 +130,7 @@ func (h *ReleaseHandler) FindRelease(c *gin.Context) {
 		return
 	}
 
-	result, err := h.service.FindModuleRelease(moduleName, version)
+	result, err := h.service.FindModuleRelease(moduleName, version, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find module release"))
 		return
@@ -95,12 +149,8 @@ func (h *ReleaseHandler) AcceptRelease(c *gin.Context) {
 	}
 
 	result, err := h.service.AcceptModuleRelease(userID, releaseIDUint)
-	if errors.Is(err, services.ErrVersionAccepted) {
-		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't accept module release"))
-		return
-	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't accept module release"))
+		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))
@@ -293,9 +343,9 @@ func (h *ReleaseHandler) GetModuleRelease(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.GetModuleRelease(idUint, releaseIDUint)
+	module, err := h.service.GetModuleRelease(idUint, releaseIDUint, channelOf(c))
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't get Module Release"))
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't get Module Release"))
 		return
 	}
 	if module == nil {
@@ -315,7 +365,7 @@ func (h *ReleaseHandler) GetModuleReleases(c *gin.Context) {
 		return
 	}
 
-	module, err := h.service.GetModuleReleases(idUint)
+	module, err := h.service.GetModuleReleases(idUint, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't get Module Releases"))
 		return
@@ -327,7 +377,7 @@ func (h *ReleaseHandler) GetModuleReleases(c *gin.Context) {
 func (h *ReleaseHandler) GetModuleLatestReleaseOnAuth(c *gin.Context) {
 	name := c.Param("module")
 
-	module, err := h.service.FindModule(name)
+	module, err := h.service.FindModule(name, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, fmt.Sprintf("Couldn't find Module '%s'", name)))
 		return
@@ -355,7 +405,7 @@ func (h *ReleaseHandler) GetModuleLatestReleaseOnAuth(c *gin.Context) {
 func (h *ReleaseHandler) GetModuleLatestRelease(c *gin.Context) {
 	name := c.Param("module")
 
-	module, err := h.service.FindModule(name)
+	module, err := h.service.FindModule(name, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, fmt.Sprintf("Couldn't find Module '%s'", name)))
 		return
@@ -396,7 +446,7 @@ func (h *ReleaseHandler) SearchByKeywords(c *gin.Context) {
 		return
 	}
 
-	releases, err := h.service.SearchByKeywords(idUint, tags)
+	releases, err := h.service.SearchByKeywords(idUint, tags, channelOf(c))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't search Module Releases by tags"))
 		return

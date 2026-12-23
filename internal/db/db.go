@@ -114,9 +114,24 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		&models.DeveloperModuleOwner{},
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
+		&models.ReleaseLayoutMove{},
 	)
 	if err != nil {
 		return fmt.Errorf("the database schema is not up to date and could not be migrated: %s", err.Error())
+	}
+
+	// module names are unique per owner (idx_module_owner_repr, made by AutoMigrate); AutoMigrate does not drop the old database-wide index
+	if db.db.Migrator().HasIndex(&models.Module{}, "idx_module_repr") {
+		if err := db.db.Migrator().DropIndex(&models.Module{}, "idx_module_repr"); err != nil {
+			return fmt.Errorf("could not drop the old module name index idx_module_repr: %s", err.Error())
+		}
+	}
+
+	// an owner is unique by type, entity and organization (idx_type_entity_org); the old index has no organization, so two organizations would collide
+	if db.db.Migrator().HasIndex(&models.ModuleOwner{}, "idx_type_entity") {
+		if err := db.db.Migrator().DropIndex(&models.ModuleOwner{}, "idx_type_entity"); err != nil {
+			return fmt.Errorf("could not drop the old module owner index idx_type_entity: %s", err.Error())
+		}
 	}
 
 	db.initializeRepositories()
@@ -143,6 +158,7 @@ func (db *EvaModuleRepositoryDatabase) CleanDB() {
 		&models.DeveloperModuleOwner{},
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
+		&models.ReleaseLayoutMove{},
 	)
 	if err != nil {
 		log.Fatal(err)

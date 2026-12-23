@@ -51,6 +51,7 @@ func (f *fakeAccounts) Create(a *models.UserAccount) error {
 type fakeDevelopers struct {
 	repositories.DeveloperRepository
 	handles map[string]bool
+	created []*models.Developer
 }
 
 func (f *fakeDevelopers) FindByHandle(h string) (*models.Developer, error) {
@@ -60,6 +61,7 @@ func (f *fakeDevelopers) FindByHandle(h string) (*models.Developer, error) {
 	return nil, nil
 }
 func (f *fakeDevelopers) Create(d *models.Developer) error {
+	f.created = append(f.created, d)
 	d.ID = uint(len(f.handles) + 1)
 	f.handles[d.Handle] = true
 	return nil
@@ -96,8 +98,9 @@ const userEmail = "someone@example.com"
 const userPassword = "a-test-password"
 
 type env struct {
-	r        *gin.Engine
-	accounts *fakeAccounts
+	r          *gin.Engine
+	accounts   *fakeAccounts
+	developers *fakeDevelopers
 }
 
 // newEnv wires the real auth routes plus one protected route the way router.go does
@@ -122,7 +125,8 @@ func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *en
 		models.Maintainer.String(): {Model: gorm.Model{ID: 2}, Name: models.Maintainer.String()},
 		models.Admin.String():      {Model: gorm.Model{ID: 3}, Name: models.Admin.String()},
 	}}
-	userService := services.NewUserService(&fakeDevelopers{handles: map[string]bool{}}, accounts, &fakePermissions{}, roles, p)
+	developers := &fakeDevelopers{handles: map[string]bool{}}
+	userService := services.NewUserService(developers, accounts, &fakePermissions{}, roles, p)
 	role.Permissions = userService.GetRolePermissions(models.User)
 	if err := userService.Initialize(); err != nil {
 		t.Fatalf("user service: %v", err)
@@ -142,7 +146,7 @@ func startEnv(t *testing.T, props map[string]string, accounts *fakeAccounts) *en
 		mw.PreAuthorize(mw.HasPermissions([]models.UserPermissionTypeDef{models.CreateMyModule})),
 		func(c *gin.Context) { c.Status(http.StatusOK) })
 	addAccountRoutes(api, authHandler, handlers.NewSuperviseHandler(userService), mw, authService.GetJWTSecret())
-	return &env{r: r, accounts: accounts}
+	return &env{r: r, accounts: accounts, developers: developers}
 }
 
 func (e *env) addUser(t *testing.T) {

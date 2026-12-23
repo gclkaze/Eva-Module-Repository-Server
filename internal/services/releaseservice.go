@@ -68,8 +68,8 @@ func (s *ReleaseService) GetUserService() *UserService {
 	return s.userService
 }
 
-func (s *ReleaseService) FindModule(name string) (*models.Module, error) {
-	return s.moduleService.repo.FindByNameOrReprNameOrRepoName(name)
+func (s *ReleaseService) FindModule(name string, org string) (*models.Module, error) {
+	return s.moduleService.repo.FindByNameOrReprNameOrRepoName(name, org)
 }
 
 func (s ReleaseService) GetReleaseAcceptedCountForModule(moduleID uint) (int64, error) {
@@ -105,13 +105,14 @@ func (s ReleaseService) GetRelease(id uint) (*models.ModuleRelease, error) {
 }
 
 func (s ReleaseService) GetReleaseFolder(rel *models.ModuleRelease) (string, error) {
-	mod, err := s.moduleService.FindByID(rel.ModuleID)
+	mod, err := s.moduleService.GetModule(rel.ModuleID)
 	if err != nil {
 		return "", err
 	}
-	pname := utils.GetRepoName(mod.Repr)
-	path := fmt.Sprintf("%s/%s/%s", s.moduleService.releaseFolder, pname, rel.Version)
-	return path, nil
+	if mod == nil {
+		return "", fmt.Errorf("no module found with id %d: %w", rel.ModuleID, utils.ErrNotFound)
+	}
+	return s.moduleService.GetReleaseBasePathWithVersion(mod, rel.Version), nil
 }
 
 func (s ReleaseService) GetModuleReleaseByVersion(id uint, version string) (*models.ModuleRelease, error) {
@@ -286,12 +287,11 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 		return 0, err
 	}
 
-	dmo, err := s.ownershipService.FindDeveloperModuleOwner(&mod.Owner)
+	dev, err := s.creatorOf(userID, mod)
 	if err != nil {
 		return 0, err
 	}
 
-	dev := dmo.Developer
 	var newRelease *models.ModuleRelease
 	if releaseDescription == "" && len(tags) == 0 {
 		newRelease = models.NewModuleReleaseFromModule(mod, version, *st, sz, dev)
@@ -324,7 +324,30 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 	return newRelease.ID, nil
 }
 
-func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint) (*dto.ReleaseDTO, error) {
+// creatorOf is the developer a new release is credited to: a developer's module has its owner developer; an
+// organization's module is released by the developer who suggests it.
+func (s *ReleaseService) creatorOf(userID uint, mod *models.Module) (models.Developer, error) {
+	if mod.Owner.IsOrganization() {
+		dev, err := s.userService.FindByID(userID)
+		if err != nil {
+			return models.Developer{}, err
+		}
+		if dev == nil {
+			return models.Developer{}, fmt.Errorf("user %d is not a developer: %w", userID, ErrNotOwner)
+		}
+		return *dev, nil
+	}
+	dmo, err := s.ownershipService.developerOwnerOf(mod)
+	if err != nil {
+		return models.Developer{}, err
+	}
+	return dmo.Developer, nil
+}
+
+func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint, org string) (*dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
+		return nil, err
+	}
 	result, error := s.repo.GetModuleRelease(id, releaseID)
 	if error != nil {
 		return nil, error
@@ -336,9 +359,10 @@ func (s *ReleaseService) GetModuleRelease(id uint, releaseID uint) (*dto.Release
 	return res, error
 }
 
-// requireModule answers ErrNotFound for an unknown module id
-func (s *ReleaseService) requireModule(id uint) error {
+// requireModule answers ErrNotFound for an unknown module id, or one outside the channel of the call (org, see scopedModule)
+func (s *ReleaseService) requireModule(id uint, org string) error {
 	m, err := s.moduleService.repo.FindByID(id, false)
+	m, err = scopedModule(m, err, org)
 	if err != nil {
 		return err
 	}
@@ -348,8 +372,8 @@ func (s *ReleaseService) requireModule(id uint) error {
 	return nil
 }
 
-func (s *ReleaseService) GetModuleReleases(id uint) ([]dto.ReleaseDTO, error) {
-	if err := s.requireModule(id); err != nil {
+func (s *ReleaseService) GetModuleReleases(id uint, org string) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
 		return nil, err
 	}
 	results, error := s.repo.GetModuleReleases(id)
@@ -392,8 +416,8 @@ func (s *ReleaseService) GetModuleReleaseIds(id uint) ([]uint, error) {
 	return results, nil
 }
 
-func (s *ReleaseService) SearchByKeywords(id uint, tags []string) ([]dto.ReleaseDTO, error) {
-	if err := s.requireModule(id); err != nil {
+func (s *ReleaseService) SearchByKeywords(id uint, tags []string, org string) ([]dto.ReleaseDTO, error) {
+	if err := s.requireModule(id, org); err != nil {
 		return nil, err
 	}
 	results, error := s.repo.SearchModuleReleasesByTags(id, tags)
@@ -410,7 +434,101 @@ func (s *ReleaseService) SearchByKeywords(id uint, tags []string) ([]dto.Release
 	return dtos, error
 }
 
+// ErrOrgRelease is the answer of the platform (supervise) accept and reject for a release of an organization-owned
+// module: those are approved by the organization's own admins on the internal port.
+var ErrOrgRelease = errors.New("this release belongs to an organization module: only that organization's admins approve it")
+
+// ErrNotOrgAdmin is the answer of the organization accept and reject for a caller who is no owner or admin of the module's organization
+var ErrNotOrgAdmin = errors.New("the caller is not an owner or admin of the organization that owns this module")
+
+// moduleOfRelease is the module a release belongs to, with its owner loaded
+func (s *ReleaseService) moduleOfRelease(releaseID uint) (*models.Module, error) {
+	rel, err := s.repo.FindByID(releaseID)
+	if err != nil {
+		return nil, err
+	}
+	if rel == nil {
+		return nil, fmt.Errorf("couldn't find release with id %d: %w", releaseID, utils.ErrNotFound)
+	}
+	mod, err := s.moduleService.GetModule(rel.ModuleID)
+	if err != nil {
+		return nil, err
+	}
+	if mod == nil {
+		return nil, fmt.Errorf("couldn't find the module of release %d: %w", releaseID, utils.ErrNotFound)
+	}
+	return mod, nil
+}
+
+// requireGeneral and requireOrgAdmin are the two approval checks: General releases go through supervise,
+// an organization's releases through the internal port by that organization's owner or admin.
+func (s *ReleaseService) requireGeneral(releaseID uint) error {
+	mod, err := s.moduleOfRelease(releaseID)
+	if err != nil {
+		return err
+	}
+	if mod.Owner.IsOrganization() {
+		return ErrOrgRelease
+	}
+	return nil
+}
+
+func (s *ReleaseService) requireOrgAdmin(caller Caller, releaseID uint) error {
+	mod, err := s.moduleOfRelease(releaseID)
+	if err != nil {
+		return err
+	}
+	if !caller.IsAdminOf(mod) {
+		return ErrNotOrgAdmin
+	}
+	return nil
+}
+
+// PendingOrgReleases lists the pending releases of the caller's organization's modules, oldest first: owner or admin only.
+func (s *ReleaseService) PendingOrgReleases(caller Caller) ([]dto.PendingOrgReleaseDTO, error) {
+	if !caller.IsOrgAdmin() {
+		return nil, ErrNotOrgAdmin
+	}
+	st, err := s.statusRepo.GetStatus(repositories.Pending)
+	if err != nil {
+		return nil, err
+	}
+	rels, err := s.repo.GetOrgReleasesWithStatus(caller.OrgID, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []dto.PendingOrgReleaseDTO{}
+	for _, rel := range rels {
+		mod, err := s.moduleService.GetModule(rel.ModuleID)
+		if err != nil {
+			return nil, err
+		}
+		if mod == nil {
+			continue
+		}
+		out = append(out, dto.PendingOrgReleaseDTO{
+			ReleaseID: rel.ID, Module: mod.RepoName, Title: mod.Title, Version: rel.Version,
+			Developer: rel.Creator.Handle, SubmittedAt: rel.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return out, nil
+}
+
 func (s *ReleaseService) AcceptModuleRelease(userID uint, releaseID uint) (uint, error) {
+	if err := s.requireGeneral(releaseID); err != nil {
+		return 0, err
+	}
+	return s.acceptRelease(releaseID)
+}
+
+func (s *ReleaseService) AcceptOrgModuleRelease(caller Caller, releaseID uint) (uint, error) {
+	if err := s.requireOrgAdmin(caller, releaseID); err != nil {
+		return 0, err
+	}
+	return s.acceptRelease(releaseID)
+}
+
+func (s *ReleaseService) acceptRelease(releaseID uint) (uint, error) {
 	rel, err := s.repo.FindByID(releaseID)
 	if err != nil {
 		return 0, err
@@ -459,7 +577,7 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 		s.logger.Errorf("release service", "couldnt find module with module ID %d", rel.ModuleID)
 		return err
 	}
-	dmo, err := s.ownershipService.FindDeveloperModuleOwner(&mod.Owner)
+	modPath, err := s.moduleService.sourcePath(mod)
 	if err != nil {
 		s.logger.Errorf("release service", "couldnt find module owner with module owner ID %d", mod.OwnerID)
 		return err
@@ -469,7 +587,6 @@ func (s *ReleaseService) createReleaseFolder(rel *models.ModuleRelease) error {
 	store := s.moduleService.releaseStore
 	dest := s.moduleService.releaseName(mod, rel)
 
-	modPath := s.moduleService.GetModulePath(dmo, mod)
 	src, err := evastorage.NewLocal(modPath)
 	if err != nil {
 		return err
@@ -538,6 +655,20 @@ func (s *ReleaseService) cleanReleaseFolder(rel *models.ModuleRelease) error {
 }
 
 func (s *ReleaseService) RejectModuleRelease(userID uint, releaseID uint) (uint, error) {
+	if err := s.requireGeneral(releaseID); err != nil {
+		return 0, err
+	}
+	return s.rejectRelease(releaseID)
+}
+
+func (s *ReleaseService) RejectOrgModuleRelease(caller Caller, releaseID uint) (uint, error) {
+	if err := s.requireOrgAdmin(caller, releaseID); err != nil {
+		return 0, err
+	}
+	return s.rejectRelease(releaseID)
+}
+
+func (s *ReleaseService) rejectRelease(releaseID uint) (uint, error) {
 	rel, err := s.repo.FindByID(releaseID)
 	if err != nil {
 		return 0, err
@@ -575,8 +706,8 @@ func (s *ReleaseService) RejectModuleRelease(userID uint, releaseID uint) (uint,
 	return releaseID, nil
 }
 
-func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*dto.ReleaseDTO, error) {
-	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName)
+func (s *ReleaseService) FindModuleRelease(moduleName string, version string, org string) (*dto.ReleaseDTO, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -596,8 +727,8 @@ func (s *ReleaseService) FindModuleRelease(moduleName string, version string) (*
 	return dto.NewReleaseDTO(*theRelease), nil
 }
 
-func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) (*models.ModuleRelease, error) {
-	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName)
+func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string, org string) (*models.ModuleRelease, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}
@@ -629,8 +760,8 @@ func (s *ReleaseService) GetTheModuleRelease(moduleName string, version string) 
 	return theRelease, nil
 }
 
-func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string, version string) (*models.ModuleRelease, error) {
-	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName)
+func (s *ReleaseService) GetTheStatusIndependentModuleRelease(moduleName string, version string, org string) (*models.ModuleRelease, error) {
+	m, err := s.moduleService.repo.FindByNameOrReprNameOrRepoName(moduleName, org)
 	if err != nil {
 		return nil, err
 	}

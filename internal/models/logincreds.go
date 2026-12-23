@@ -40,6 +40,7 @@ type CreateDeveloperRequest struct {
 	FirstName         string `json:"firstName"`
 	LastName          string `json:"lastName"`
 	TemporaryPassword string `json:"temporaryPassword"`
+	OrgID             string `json:"orgId"` // optional: links the developer to a platform organization (a canonical UUID)
 }
 
 type LoginResponse struct {

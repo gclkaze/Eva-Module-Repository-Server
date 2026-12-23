@@ -117,7 +117,7 @@ func (h DownloadService) IncreaseDownloadCounter(release *models.ModuleRelease) 
 	return err
 }
 
-func (h *DownloadService) DownloadPublicRelease(release string) (string, string, error) {
+func (h *DownloadService) DownloadPublicRelease(release string, org string) (string, string, error) {
 	//the release needs to be ACCEPTED
 	filename := h.defaultDistFilename
 	//here we smash the release string
@@ -125,7 +125,7 @@ func (h *DownloadService) DownloadPublicRelease(release string) (string, string,
 	if err != nil {
 		return "", "", err
 	}
-	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion)
+	rel, err := h.service.GetReleaseService().GetTheModuleRelease(moduleName, releaseVersion, org)
 	if err != nil {
 		return "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
@@ -171,7 +171,7 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 	if err != nil {
 		return false, "", "", err
 	}
-	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion)
+	rel, err := h.service.GetReleaseService().GetTheStatusIndependentModuleRelease(moduleName, releaseVersion, "") // the logged-in download is on the public port: General
 	if err != nil {
 		return false, "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
@@ -193,12 +193,11 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 func (h DownloadService) RetrieveTarball(mod *models.Module, rel *models.ModuleRelease, filename string, release string) (bool, string, string, error) {
 	if rel.Status.Label == repositories.Pending.String() {
 		//need to check on the user's module to find it, not under releases
-		dmo, err := h.service.GetModuleOwnershipService().FindDeveloperModuleOwner(&mod.Owner)
+		modPath, err := h.service.sourcePath(mod)
 		if err != nil {
 			return false, "", "", err
 		}
 
-		modPath := h.service.GetModulePath(dmo, mod)
 		theDest, err := h.service.GetReleaseService().CreateTemporaryTarBall(modPath)
 		if err != nil {
 			return false, "", "", fmt.Errorf("couldn't create temporary Release Artifact related to release %s", release)

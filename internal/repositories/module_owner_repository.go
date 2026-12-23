@@ -30,6 +30,8 @@ import (
 type ModuleOwnerRepository interface {
 	Create(t *models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error)
 	Find(t *models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error)
+	CreateOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error)
+	FindOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error)
 }
 
 type moduleOwnerRepository struct {
@@ -48,6 +50,26 @@ func (m *moduleOwnerRepository) Create(t *models.ModuleOwnerType, entityID uint)
 		return nil, res.Error
 	}
 	return moduleOwner, nil
+}
+
+func (m *moduleOwnerRepository) CreateOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error) {
+	moduleOwner := models.NewOrgModuleOwner(*t, orgRef)
+	if err := m.db.Create(moduleOwner).Error; err != nil {
+		return nil, err
+	}
+	return moduleOwner, nil
+}
+
+func (m *moduleOwnerRepository) FindOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error) {
+	var res models.ModuleOwner
+	err := m.db.Preload("Type").Where("type_id = ? AND org_ref = ?", t.ID, orgRef).First(&res).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &res, nil
 }
 
 func (m *moduleOwnerRepository) Find(t *models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error) {

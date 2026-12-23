@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,9 +25,33 @@ type fakeModuleRepo struct {
 	modules []models.Module
 	updated []models.Module // modules saved through Update
 
+	developers map[uint]models.Developer // the developers the service knows (by id)
+
 	// folders of the services, set by testRouterWith
 	moduleFolder  string
 	releaseFolder string
+}
+
+// fakeDeveloperRepo knows the developers it is given (nil map: none)
+type fakeDeveloperRepo struct {
+	repositories.DeveloperRepository
+	devs map[uint]models.Developer
+}
+
+func (f fakeDeveloperRepo) FindByID(id uint) (*models.Developer, error) {
+	if d, ok := f.devs[id]; ok {
+		return &d, nil
+	}
+	return nil, nil
+}
+
+// asUser runs a handler as the developer named by the X-Test-User header (the real login middleware sets "userId")
+func asUser(h gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, _ := strconv.Atoi(c.GetHeader("X-Test-User"))
+		c.Set("userId", uint(id))
+		h(c)
+	}
 }
 
 type fakeKeywordRepo struct{ repositories.KeywordRepository }
@@ -53,30 +79,94 @@ func (f *fakeModuleRepo) FindByID(id uint, preload bool) (*models.Module, error)
 	return nil, nil
 }
 
-func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string) (*models.Module, error) {
+// inChannel is what repositories.ownerScope does in SQL: org "" is General (no organization module),
+// an organization id is the Org channel (that organization's modules only)
+func inChannel(m *models.Module, org string) bool {
+	if org == "" {
+		return !m.Owner.IsOrganization()
+	}
+	return m.Owner.IsOrganization() && m.Owner.OrgRef == org
+}
+
+func (f *fakeModuleRepo) FindByNameOrReprNameOrRepoName(name string, org string) (*models.Module, error) {
 	for i := range f.modules {
-		if f.modules[i].RepoName == name {
+		if f.modules[i].RepoName == name && inChannel(&f.modules[i], org) {
 			return &f.modules[i], nil
 		}
 	}
 	return nil, nil
 }
 
-func (f *fakeModuleRepo) ReprExistsExcept(id uint, repr string) (bool, error) { return false, nil }
+// matching returns the modules of the channel whose repo name contains one of the words (all of them without words)
+func (f *fakeModuleRepo) matching(words []string, org string) []models.Module {
+	var out []models.Module
+	for i := range f.modules {
+		if !inChannel(&f.modules[i], org) {
+			continue
+		}
+		hit := len(words) == 0
+		for _, w := range words {
+			hit = hit || strings.Contains(f.modules[i].RepoName, w)
+		}
+		if hit {
+			out = append(out, f.modules[i])
+		}
+	}
+	return out
+}
+
+func (f *fakeModuleRepo) SearchByKeywords(tags []string, org string) ([]models.Module, error) {
+	return f.matching(tags, org), nil
+}
+
+func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
+	words := append(append(append(append([]string{}, nameTags...), descrTags...), tags...), q...)
+	found := f.matching(words, org)
+	return found, int64(len(found)), nil
+}
+
+// ReprExistsExcept answers like the repository: another module of the same owner has the repr.
+func (f *fakeModuleRepo) ReprExistsExcept(ownerID uint, id uint, repr string) (bool, error) {
+	for i := range f.modules {
+		if f.modules[i].OwnerID == ownerID && f.modules[i].Repr == repr && f.modules[i].ID != id {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeModuleRepo) Delete(id uint) (bool, error) {
+	for i := range f.modules {
+		if f.modules[i].ID == id {
+			f.modules = append(f.modules[:i], f.modules[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
 
 func (f *fakeModuleRepo) Update(mod *models.Module) error {
 	f.updated = append(f.updated, *mod)
 	return nil
 }
 
-func (f *fakeModuleRepo) GetAuthorAndDownloads(moduleID uint) (string, uint64, error) {
-	return "ada", 42, nil
+// GetAuthorAndDownloads answers like the SQL: a developer owner has a handle, an organization owner has its id
+func (f *fakeModuleRepo) GetAuthorAndDownloads(moduleID uint) (string, string, uint64, error) {
+	for i := range f.modules {
+		if f.modules[i].ID == moduleID && f.modules[i].Owner.IsOrganization() {
+			return "", f.modules[i].Owner.OrgRef, 42, nil
+		}
+	}
+	return "ada", "", 42, nil
 }
 
 type fakeReleaseRepo struct {
 	repositories.ReleaseRepository
 	releases []models.ModuleRelease
 }
+
+// GetModuleReleasesIDs: the module's releases are not deleted one by one here
+func (f *fakeReleaseRepo) GetModuleReleasesIDs(id uint) ([]uint, error) { return nil, nil }
 
 func (f *fakeReleaseRepo) forModule(modID uint, accepted bool) []models.ModuleRelease {
 	var out []models.ModuleRelease
@@ -86,6 +176,10 @@ func (f *fakeReleaseRepo) forModule(modID uint, accepted bool) []models.ModuleRe
 		}
 	}
 	return out
+}
+
+func (f *fakeReleaseRepo) GetReleaseCountForModule(modID uint, statusID uint) (int64, error) {
+	return int64(len(f.forModule(modID, true))), nil
 }
 
 func (f *fakeReleaseRepo) FindByID(id uint) (*models.ModuleRelease, error) {
@@ -173,6 +267,12 @@ func testRouter(t *testing.T, mods []models.Module, rels []models.ModuleRelease)
 }
 
 func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleRelease) *gin.Engine {
+	r, _ := testRouterWithRepo(t, modRepo, rels)
+	return r
+}
+
+// testRouterWithRepo also answers the release repository, so a test can read the status a call left
+func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleRelease) (*gin.Engine, *fakeReleaseRepo) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
@@ -183,9 +283,10 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 	p.Set("release_folder", modRepo.releaseFolder)
 	p.Set("dev_folder", "dev")
 
-	userService := services.NewUserService(nil, fakeAccountRepo{}, nil, nil, p)
+	userService := services.NewUserService(fakeDeveloperRepo{devs: modRepo.developers}, fakeAccountRepo{}, nil, nil, p)
 	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
-	releaseService := services.NewReleaseService(&fakeReleaseRepo{releases: rels}, fakeStatusRepo{}, ownershipService, userService, p, nil)
+	relRepo := &fakeReleaseRepo{releases: rels}
+	releaseService := services.NewReleaseService(relRepo, fakeStatusRepo{}, ownershipService, userService, p, nil)
 	moduleService, err := services.NewModuleService(modRepo, userService, p, ownershipService, fakeKeywordRepo{}, releaseService)
 	if err != nil {
 		t.Fatal(err)
@@ -196,29 +297,62 @@ func testRouterWith(t *testing.T, modRepo *fakeModuleRepo, rels []models.ModuleR
 
 	r := gin.New()
 	api := r.Group("/api")
-	api.GET("/modules/:id", moduleHandler.FindByID)
-	api.GET("/modules/info", moduleHandler.GetModuleInfo)
-	// the latest-versions route is registered by name so this file also compiles on the commit before it existed
-	if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
-		api.GET("/modules/latest", m.Interface().(func(*gin.Context)))
+	// the read routes are on both engines, as in routes/router.go (addReadRoutes)
+	addReads := func(g *gin.RouterGroup) {
+		g.GET("/modules/:id", moduleHandler.FindByID)
+		g.GET("/modules/info", moduleHandler.GetModuleInfo)
+		// the latest-versions route is registered by name so this file also compiles on the commit before it existed
+		if m := reflect.ValueOf(moduleHandler).MethodByName("GetLatestVersions"); m.IsValid() {
+			g.GET("/modules/latest", m.Interface().(func(*gin.Context)))
+		}
+		g.GET("/modules/search", moduleHandler.SearchModulesByComponents)
+		g.GET("/modules/search-tags", moduleHandler.SearchModulesByTags) // a handler with no route in routes/router.go
+		g.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
+		g.GET("/releases/:id", releaseHandler.GetModuleReleases)
+		g.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
+		g.GET("/releases/:id/search", releaseHandler.SearchByKeywords)
+		g.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
 	}
+	addReads(api)
 	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
 	api.POST("/modules/update", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.Update(c)
 	})
-	api.GET("/releases/latest/:module", releaseHandler.GetModuleLatestRelease)
-	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
-	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
-	api.GET("/releases/:id/search", releaseHandler.SearchByKeywords)
-	api.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
-	return r
+	api.POST("/supervise/reject/release/:releaseId", releaseHandler.RejectRelease)
+	// the logged-in developer is named by a header; the public port never sets an organization
+	api.POST("/as/modules/update", asUser(moduleHandler.Update))
+	api.POST("/as/modules/delete", asUser(moduleHandler.Delete))
+	api.POST("/as/modules/upload", asUser(moduleHandler.Upload))
+	api.POST("/modules/delete", func(c *gin.Context) {
+		c.Set("userId", uint(5)) // a developer; the public port never sets an organization
+		moduleHandler.Delete(c)
+	})
+	// the internal port: the Wizard's org, role and user headers become the context keys (the real
+	// middleware does the same: routes/internal_test.go); these routes exist on the internal engine only
+	inner := r.Group("/internal/api")
+	inner.Use(func(c *gin.Context) {
+		c.Set("orgId", c.GetHeader("X-Org-ID"))
+		c.Set("orgRole", c.GetHeader("X-Org-Role"))
+		c.Next()
+	})
+	if m := reflect.ValueOf(releaseHandler).MethodByName("AcceptOrgRelease"); m.IsValid() {
+		inner.POST("/org/accept/release/:releaseId", m.Interface().(func(*gin.Context)))
+	}
+	if m := reflect.ValueOf(releaseHandler).MethodByName("RejectOrgRelease"); m.IsValid() {
+		inner.POST("/org/reject/release/:releaseId", m.Interface().(func(*gin.Context)))
+	}
+	inner.POST("/modules/delete", moduleHandler.Delete)
+	addReads(inner)
+	return r, relRepo
 }
 
 func testModule(id uint, repoName string) models.Module {
 	m := models.Module{Title: repoName, Repr: repoName, Description: "d", RepoName: repoName}
 	m.ID = id
+	m.OwnerID = 3
 	m.Owner = models.ModuleOwner{EntityID: 5, Type: models.ModuleOwnerType{Label: "Dev"}}
+	m.Owner.ID = 3
 	return m
 }
 
