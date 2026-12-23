@@ -48,7 +48,8 @@ type ModuleRepository interface {
 	// the three below are read routes: org is the channel of the call (see ownerScope)
 	FindByNameOrReprNameOrRepoName(moduleString string, org string) (*models.Module, error)
 	SearchByKeywords(tags []string, org string) ([]models.Module, error)
-	SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error)
+	// visibility "" is every module, else only that visibility
+	SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, visibility string, org string) ([]models.Module, int64, error)
 
 	Delete(id uint) (bool, error)
 	GetDB() *gorm.DB
@@ -273,7 +274,7 @@ func (r moduleRepository) SearchByKeywords(tags []string, org string) ([]models.
 
 // SearchByComponents answers one page of the matching modules and the total number of matches.
 // sort is a name from utils.ParseSearchSort; pageSize 0 means no paging (all matches).
-func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
+func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, visibility string, org string) ([]models.Module, int64, error) {
 	var results []models.Module
 
 	accepted, err := r.statusRepo.GetStatus(Accepted)
@@ -295,6 +296,10 @@ func (r moduleRepository) SearchByComponents(nameTags []string, descrTags []stri
 	scope, scopeArgs := ownerScope(org)
 	whereQuery += " AND " + scope
 	args = append(args, scopeArgs...)
+	if visibility != "" {
+		whereQuery += " AND modules.visibility = ?"
+		args = append(args, visibility)
+	}
 
 	var total int64
 	if err = r.db.Model(&models.Module{}).Where(whereQuery, args...).Count(&total).Error; err != nil {

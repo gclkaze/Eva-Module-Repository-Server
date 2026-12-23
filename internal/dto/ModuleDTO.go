@@ -38,6 +38,8 @@ type ModuleDTO struct {
 	// an organization's module has no author handle: it shows ownerType "org" and the organization's id (no name)
 	OwnerType string `json:"ownerType,omitempty"`
 	OrgID     string `json:"orgId,omitempty"`
+
+	Visibility string `json:"visibility,omitempty"`
 }
 
 // ModuleSearchPage is the search answer when page, pageSize or sort is given.
@@ -53,7 +55,7 @@ func NewModuleDTO(mod models.Module) *ModuleDTO {
 	for i := range mod.Keywords {
 		tags = append(tags, mod.Keywords[i].Label)
 	}
-	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads, OwnerType: ownerTypeOf(mod), OrgID: mod.OrgID}
+	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads, OwnerType: ownerTypeOf(mod), OrgID: mod.OrgID, Visibility: mod.Visibility}
 }
 
 // ownerTypeOf is "org" for an organization's module and empty (left out of the answer) for every other owner
@@ -69,5 +71,5 @@ func NewModuleDTOWithReleaseInformation(mod models.Module, releaseCNT int64) *Mo
 	for i := range mod.Keywords {
 		tags = append(tags, mod.Keywords[i].Label)
 	}
-	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, Releases: releaseCNT, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads, OwnerType: ownerTypeOf(mod), OrgID: mod.OrgID}
+	return &ModuleDTO{ID: mod.ID, Title: mod.Title, Repr: mod.Repr, Description: mod.Description, Tags: tags, Releases: releaseCNT, RepoName: mod.RepoName, AuthorHandle: mod.AuthorHandle, Downloads: mod.Downloads, OwnerType: ownerTypeOf(mod), OrgID: mod.OrgID, Visibility: mod.Visibility}
 }
