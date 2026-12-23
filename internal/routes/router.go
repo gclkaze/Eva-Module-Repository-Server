@@ -231,6 +231,7 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 	}
 	router.port = thePort
 	router.r = r
+	AddHealth(r, be)
 
 	// the internal port (public + 1000) carries the read routes for the Wizard, with the org; it needs the internal secret
 	router.addReadRoutes(router.api)
