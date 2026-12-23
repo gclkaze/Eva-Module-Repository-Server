@@ -32,9 +32,9 @@ func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin
 	return r
 }
 
-// AddPurgeRoutes adds the purge routes (POST /internal/purge/prepare and /delete) to the internal engine, behind the internal secret.
-func AddPurgeRoutes(r *gin.Engine, secret string, purge *handlers.PurgeHandler) {
-	g := r.Group("/internal/purge", middleware.InternalAuth(secret))
+// AddPurgeRoutes adds the purge routes (POST /internal/purge/prepare and /delete) to the internal engine, behind the licence server's secret only.
+func AddPurgeRoutes(r *gin.Engine, licenceSecret string, purge *handlers.PurgeHandler) {
+	g := r.Group("/internal/purge", middleware.InternalAuth(licenceSecret))
 	g.POST("/prepare", purge.Prepare)
 	g.POST("/delete", purge.Delete)
 }

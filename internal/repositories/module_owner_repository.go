@@ -32,7 +32,8 @@ type ModuleOwnerRepository interface {
 	Find(t *models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error)
 	CreateOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error)
 	FindOrg(t *models.ModuleOwnerType, orgRef string) (*models.ModuleOwner, error)
-	Delete(id uint) error
+	// Purge deletes the owner row for real (no deleted_at tombstone)
+	Purge(id uint) error
 }
 
 type moduleOwnerRepository struct {
@@ -73,11 +74,11 @@ func (m *moduleOwnerRepository) FindOrg(t *models.ModuleOwnerType, orgRef string
 	return &res, nil
 }
 
-func (m *moduleOwnerRepository) Delete(id uint) error {
-	return m.db.Delete(&models.ModuleOwner{}, id).Error
+func (m *moduleOwnerRepository) Purge(id uint) error {
+	return m.db.Unscoped().Delete(&models.ModuleOwner{}, id).Error
 }
 
-func (m *moduleOwnerRepository) Find(t*models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error) {
+func (m *moduleOwnerRepository) Find(t *models.ModuleOwnerType, entityID uint) (*models.ModuleOwner, error) {
 	var res models.ModuleOwner
 	err := m.db.Preload("Type").Where("type_id = ? AND entity_id = ?", t.ID, entityID).
 		First(&res).Error

@@ -6,14 +6,17 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/magiconair/properties"
+	"gorm.io/gorm"
 )
 
 // MODREPO-PURGE: the purge routes remove an organization's modules, releases, files and owner row, and nothing else.
@@ -36,7 +39,7 @@ func (f *purgeOwners) FindOrg(t *models.ModuleOwnerType, orgRef string) (*models
 	return nil, nil
 }
 
-func (f *purgeOwners) Delete(id uint) error {
+func (f *purgeOwners) Purge(id uint) error {
 	f.deleted = append(f.deleted, id)
 	for i := range f.owners {
 		if f.owners[i].ID == id {
@@ -47,18 +50,22 @@ func (f *purgeOwners) Delete(id uint) error {
 	return nil
 }
 
-type purgeOwnerTypes struct{ repositories.ModuleOwnerTypesRepository }
+type purgeOwnerTypes struct {
+	repositories.ModuleOwnerTypesRepository
+}
 
 func (purgeOwnerTypes) FindByLabel(label string) (*models.ModuleOwnerType, error) {
 	return &models.ModuleOwnerType{Label: label}, nil
 }
 
+// purgeModules and purgeReleases hold every row, the soft-deleted ones too; Purge removes rows, it does not mark them
 type purgeModules struct {
 	repositories.ModuleRepository
-	modules []models.Module
+	modules  []models.Module
+	releases *purgeReleases
 }
 
-func (f *purgeModules) FindByOwner(o *models.ModuleOwner) ([]models.Module, error) {
+func (f *purgeModules) FindAllByOwner(o *models.ModuleOwner) ([]models.Module, error) {
 	var out []models.Module
 	for _, m := range f.modules {
 		if m.OwnerID == o.ID {
@@ -68,14 +75,10 @@ func (f *purgeModules) FindByOwner(o *models.ModuleOwner) ([]models.Module, erro
 	return out, nil
 }
 
-func (f *purgeModules) Delete(id uint) (bool, error) {
-	for i := range f.modules {
-		if f.modules[i].ID == id {
-			f.modules = append(f.modules[:i], f.modules[i+1:]...)
-			return true, nil
-		}
-	}
-	return false, nil
+func (f *purgeModules) Purge(id uint) error {
+	f.releases.releases = slices.DeleteFunc(f.releases.releases, func(r models.ModuleRelease) bool { return r.ModuleID == id })
+	f.modules = slices.DeleteFunc(f.modules, func(m models.Module) bool { return m.ID == id })
+	return nil
 }
 
 type purgeReleases struct {
@@ -83,7 +86,7 @@ type purgeReleases struct {
 	releases []models.ModuleRelease
 }
 
-func (f *purgeReleases) GetAllModuleReleases(modID uint) ([]models.ModuleRelease, error) {
+func (f *purgeReleases) GetModuleReleasesWithDeleted(modID uint) ([]models.ModuleRelease, error) {
 	var out []models.ModuleRelease
 	for _, r := range f.releases {
 		if r.ModuleID == modID {
@@ -93,17 +96,9 @@ func (f *purgeReleases) GetAllModuleReleases(modID uint) ([]models.ModuleRelease
 	return out, nil
 }
 
-func (f *purgeReleases) DeleteModuleRelease(userID uint, modID uint, releaseID uint) (bool, error) {
-	for i := range f.releases {
-		if f.releases[i].ID == releaseID && f.releases[i].ModuleID == modID {
-			f.releases = append(f.releases[:i], f.releases[i+1:]...)
-			return true, nil
-		}
-	}
-	return false, nil
+type purgeStatuses struct {
+	repositories.ReleaseStatusRepository
 }
-
-type purgeStatuses struct{ repositories.ReleaseStatusRepository }
 
 func (purgeStatuses) GetStatus(t repositories.ReleaseStatusTypeDef) (*models.ModuleReleaseStatus, error) {
 	st := &models.ModuleReleaseStatus{Label: t.String()}
@@ -149,14 +144,19 @@ func newPurgeEnv(t *testing.T) *purgeEnv {
 		{OrgRef: orgB, Type: models.ModuleOwnerType{Label: "Organization"}},
 	}}
 	e.owners.owners[0].ID, e.owners.owners[1].ID = 4, 5
-	e.modules = &purgeModules{modules: []models.Module{
+	// organization A also has a module and a pending release that an earlier delete only marked deleted
+	gone := gorm.DeletedAt{Time: time.Now(), Valid: true}
+	oldModule, oldRelease := purgeModule(5, 4, orgA, "old"), purgeRelease(15, 1, purgePendingID)
+	oldModule.DeletedAt, oldRelease.DeletedAt = gone, gone
+	e.releases = &purgeReleases{releases: []models.ModuleRelease{
+		purgeRelease(10, 1, acceptedStatusID), purgeRelease(11, 1, purgePendingID), purgeRelease(12, 2, acceptedStatusID),
+		purgeRelease(13, 3, acceptedStatusID), purgeRelease(14, 4, acceptedStatusID), oldRelease,
+	}}
+	e.modules = &purgeModules{releases: e.releases, modules: []models.Module{
 		purgeModule(1, 4, orgA, "alpha"), purgeModule(2, 4, orgA, "beta"), // organization A
 		purgeModule(3, 5, orgB, "gamma"), // organization B
 		purgeModule(4, 3, "", "pub"),     // a public module of a developer
-	}}
-	e.releases = &purgeReleases{releases: []models.ModuleRelease{
-		purgeRelease(10, 1, acceptedStatusID), purgeRelease(11, 1, purgePendingID), purgeRelease(12, 2, acceptedStatusID),
-		purgeRelease(13, 3, acceptedStatusID), purgeRelease(14, 4, acceptedStatusID),
+		oldModule,
 	}}
 
 	p := properties.NewProperties()
@@ -235,8 +235,8 @@ func wantCounts(t *testing.T, what string, out map[string]any, modules, releases
 
 func (e *purgeEnv) assertNothingDeleted(t *testing.T, what string) {
 	t.Helper()
-	if len(e.modules.modules) != 4 || len(e.releases.releases) != 5 || len(e.owners.deleted) != 0 {
-		t.Errorf("%s: %d modules, %d releases, %d owners deleted, want nothing deleted (4, 5, 0)", what, len(e.modules.modules), len(e.releases.releases), len(e.owners.deleted))
+	if len(e.modules.modules) != 5 || len(e.releases.releases) != 6 || len(e.owners.deleted) != 0 {
+		t.Errorf("%s: %d modules, %d releases, %d owners deleted, want nothing deleted (5, 6, 0)", what, len(e.modules.modules), len(e.releases.releases), len(e.owners.deleted))
 	}
 	for name := range e.files() {
 		if !e.exists(name) {
@@ -255,7 +255,7 @@ func TestPurgePrepareCountsAndWritesNothing(t *testing.T) {
 		t.Errorf("prepare: blockers = %v, want an empty list", out["blockers"])
 	}
 	// a pending release in review is no blocker: it is counted with the others
-	wantCounts(t, "prepare org A", out, 2, 3, 1, 1)
+	wantCounts(t, "prepare org A", out, 3, 4, 1, 1)
 	e.assertNothingDeleted(t, "prepare")
 }
 
@@ -265,7 +265,7 @@ func TestPurgeDeleteRemovesTheOrgAndNothingElse(t *testing.T) {
 	if code != http.StatusOK || out["done"] != true {
 		t.Fatalf("delete: want 200 done, got %d %v", code, out)
 	}
-	wantCounts(t, "delete org A", out, 2, 3, 1, 1)
+	wantCounts(t, "delete org A", out, 3, 4, 1, 1)
 
 	// organization A is gone: modules, releases (the pending one too), source and package files, owner row
 	if len(e.modules.modules) != 2 || e.modules.modules[0].ID != 3 || e.modules.modules[1].ID != 4 {
