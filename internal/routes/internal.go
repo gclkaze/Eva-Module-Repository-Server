@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"log"
 	"net"
 	"strconv"
 
@@ -30,6 +31,20 @@ func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin
 	api.Use(middleware.InternalAuth(secret), middleware.OrgCaller())
 	addRoutes(api)
 	return r
+}
+
+// addLicencePurgeRoutes adds the purge routes when the licence server's secret is set and is not the internal one:
+// with one value for both, whoever has the internal secret could purge, so there are no purge routes then.
+func addLicencePurgeRoutes(r *gin.Engine, internalSecret string, purge *handlers.PurgeHandler) {
+	licence := middleware.LicenceSecretFromEnv()
+	if licence == "" {
+		return
+	}
+	if licence == internalSecret {
+		log.Printf("warning: %s equals %s: the purge routes are not registered", middleware.LicenceSecretEnv, middleware.InternalSecretEnv)
+		return
+	}
+	AddPurgeRoutes(r, licence, purge)
 }
 
 // AddPurgeRoutes adds the purge routes (POST /internal/purge/prepare and /delete) to the internal engine, behind the licence server's secret only.
