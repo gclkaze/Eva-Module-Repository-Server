@@ -21,6 +21,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -137,6 +138,15 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 	db.initializeRepositories()
 	error = db.initializeData()
 	return error
+}
+
+// Ping reports whether the database is reachable
+func (db *EvaModuleRepositoryDatabase) Ping(ctx context.Context) error {
+	sqlDB, err := db.db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.PingContext(ctx)
 }
 
 func (db *EvaModuleRepositoryDatabase) CleanDB() {

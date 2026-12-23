@@ -21,6 +21,7 @@
 package backend
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
@@ -56,6 +57,11 @@ func (be EvaModuleRepositoryBackend) GetJWTSecret() string {
 
 func (be *EvaModuleRepositoryBackend) GetProperties() *properties.Properties {
 	return be.properties
+}
+
+// Ping reports whether the database is reachable
+func (be *EvaModuleRepositoryBackend) Ping(ctx context.Context) error {
+	return be.db.Ping(ctx)
 }
 
 func (be *EvaModuleRepositoryBackend) CleanDB() {
