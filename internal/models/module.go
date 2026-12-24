@@ -24,6 +24,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	VisibilityCommunity = "community"
+	VisibilityPremium   = "premium"
+)
+
 type Module struct {
 	gorm.Model
 	Title       string      `json:"title"`
@@ -32,6 +37,8 @@ type Module struct {
 	OwnerID     uint        `gorm:"uniqueIndex:idx_module_owner_repr,priority:1" json:"owner_id"`
 	Owner       ModuleOwner `gorm:"foreignKey:OwnerID"`
 	RepoName    string      `json:"repoName"`
+	// community or premium; only a Maintainer or Admin sets premium
+	Visibility string `gorm:"type:varchar(20);not null;default:community" json:"visibility"`
 
 	// filled by the module service for the public shapes, not stored
 	AuthorHandle string `gorm:"-" json:"-"`

@@ -193,6 +193,10 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 			models.CancelReleases,
 		})), router.releaseHandler.ChangeToPendingRelease)
 
+		supervision.POST(SuperviseVisibilityEndpoint+"/:moduleId", router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
+			models.AcceptReleases,
+		})), router.moduleHandler.SetVisibility)
+
 		supervision.POST(SuperviseBanUserEndpoint+"/:userId", router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 			models.BanUsers,
 			models.UnbanUsers,

@@ -760,8 +760,21 @@ func (s *ModuleService) CreateAndGetKeywordsTx(tx *gorm.DB, tags []string) ([]mo
 	return keywords, nil
 }
 
-func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]dto.ModuleDTO, int64, error) {
-	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize, org)
+// SetVisibility marks a module community or premium; the route limits it to Admin and Maintainer
+func (s *ModuleService) SetVisibility(modID uint, visibility string) error {
+	mod, err := s.GetModule(modID)
+	if err != nil {
+		return err
+	}
+	if mod == nil {
+		return fmt.Errorf("no module found with id %d: %w", modID, utils.ErrNotFound)
+	}
+	mod.Visibility = visibility
+	return s.repo.Update(mod)
+}
+
+func (s ModuleService) SearchByComponents(nameTokens []string, descrTokens []string, tags []string, q []string, sort string, page int, pageSize int, visibility string, org string) ([]dto.ModuleDTO, int64, error) {
+	results, total, err := s.repo.SearchByComponents(nameTokens, descrTokens, tags, q, sort, page, pageSize, visibility, org)
 	if err != nil {
 		return nil, 0, err
 	}

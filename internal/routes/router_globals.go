@@ -57,6 +57,7 @@ const (
 	SuperviseCancelReleaseEndpoint      = "/cancel/release"
 	SupervisePendingReleaseEndpoint     = "/pending/release"
 	SuperviseBanUserEndpoint            = "/ban"
+	SuperviseVisibilityEndpoint         = "/visibility"
 	SuperviseUnbanUserEndpoint          = "/unban"
 	SuperviseGetEndpoint                = "/get"
 	SuperviseGetUsersEndpoint           = "/users"

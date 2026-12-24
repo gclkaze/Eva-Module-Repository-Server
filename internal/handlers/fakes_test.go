@@ -119,9 +119,14 @@ func (f *fakeModuleRepo) SearchByKeywords(tags []string, org string) ([]models.M
 	return f.matching(tags, org), nil
 }
 
-func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
+func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, visibility string, org string) ([]models.Module, int64, error) {
 	words := append(append(append(append([]string{}, nameTags...), descrTags...), tags...), q...)
-	found := f.matching(words, org)
+	var found []models.Module
+	for _, m := range f.matching(words, org) {
+		if visibility == "" || m.Visibility == visibility {
+			found = append(found, m)
+		}
+	}
 	return found, int64(len(found)), nil
 }
 
@@ -315,6 +320,7 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 	}
 	addReads(api)
 	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
+	api.POST("/supervise/visibility/:moduleId", moduleHandler.SetVisibility)
 	api.POST("/modules/update", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.Update(c)
