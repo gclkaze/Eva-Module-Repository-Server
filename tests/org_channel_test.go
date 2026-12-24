@@ -57,7 +57,7 @@ func TestChannelScopeInSQL(t *testing.T) {
 		{chanOrgB, map[uint]bool{b: true}},
 	} {
 		// the S9 empty search: every accepted module of the channel, the count and the page agree
-		all, total, err := ms.SearchByComponents(nil, nil, nil, nil, utils.SortNewest, 1, 100, tc.org)
+		all, total, err := ms.SearchByComponents(nil, nil, nil, nil, utils.SortNewest, 1, 100, "", tc.org)
 		assert.Equal(t, err == nil, true)
 		ids := listedIDs(all)
 		assert.Equal(t, int64(len(all)), total)
@@ -65,7 +65,7 @@ func TestChannelScopeInSQL(t *testing.T) {
 			assert.Equal(t, ids[id], tc.want[id])
 		}
 		// a word search
-		named, _, err := ms.SearchByComponents([]string{"chanscope"}, nil, nil, nil, utils.SortNewest, 0, 0, tc.org)
+		named, _, err := ms.SearchByComponents([]string{"chanscope"}, nil, nil, nil, utils.SortNewest, 0, 0, "", tc.org)
 		assert.Equal(t, err == nil, true)
 		ids = listedIDs(named)
 		for _, id := range []uint{general, a, b} {

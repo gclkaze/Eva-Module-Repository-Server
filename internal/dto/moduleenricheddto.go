@@ -15,6 +15,7 @@ type ModuleEnrichedDTO struct {
 	OwnerType    string       `json:"ownerType,omitempty"`
 	OrgID        string       `json:"orgId,omitempty"`
 	ReleaseInfo  []ReleaseDTO `json:"releases_info" binding:"required"`
+	Visibility   string       `json:"visibility,omitempty"`
 }
 
 func NewModuleEnrichedDTO(module *models.Module, moduleReleases []models.ModuleRelease) *ModuleEnrichedDTO {
@@ -27,7 +28,7 @@ func NewModuleEnrichedDTO(module *models.Module, moduleReleases []models.ModuleR
 	for i := range moduleReleases {
 		releaseInfo = append(releaseInfo, *NewReleaseDTO(moduleReleases[i]))
 	}
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: releaseInfo}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: releaseInfo, Visibility: module.Visibility}
 }
 
 func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []ReleaseDTO) *ModuleEnrichedDTO {
@@ -36,5 +37,5 @@ func NewModuleEnrichedDTOWithReleaseDTO(module *models.Module, moduleReleases []
 		tags = append(tags, module.Keywords[i].Label)
 	}
 
-	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: moduleReleases}
+	return &ModuleEnrichedDTO{ID: module.ID, Title: module.Title, Repr: module.Repr, Description: module.Description, Tags: tags, RepoName: module.RepoName, AuthorHandle: module.AuthorHandle, Downloads: module.Downloads, OwnerType: ownerTypeOf(*module), OrgID: module.OrgID, ReleaseInfo: moduleReleases, Visibility: module.Visibility}
 }

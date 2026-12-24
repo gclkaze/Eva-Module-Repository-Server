@@ -17,6 +17,8 @@ const (
 	MinInternalSecretLength = 32
 	// OrgContextKey is where InternalAuth leaves the organization (a UUID string) taken from X-Org-ID
 	OrgContextKey = "orgId"
+	// InternalContextKey is set by InternalAuth only: the call is the Wizard's (it may download premium releases)
+	InternalContextKey = "internal"
 )
 
 // InternalSecretFromEnv returns the internal secret, or "" when it is unset or too short
@@ -52,6 +54,7 @@ func InternalAuth(secret string) gin.HandlerFunc {
 			}
 			c.Set(OrgContextKey, h)
 		}
+		c.Set(InternalContextKey, true)
 		c.Next()
 	}
 }

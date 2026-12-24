@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gclkaze/evamodulerepositoryserver/internal/middleware"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
@@ -25,7 +26,8 @@ type fakeModuleRepo struct {
 	modules []models.Module
 	updated []models.Module // modules saved through Update
 
-	developers map[uint]models.Developer // the developers the service knows (by id)
+	developers   map[uint]models.Developer // the developers the service knows (by id)
+	accountRoles map[uint]uint             // the user accounts the service knows (id -> role id)
 
 	// folders of the services, set by testRouterWith
 	moduleFolder  string
@@ -65,10 +67,32 @@ func (fakeDevOwnerRepo) FindByDevAndModOwner(mo *models.ModuleOwner) (*models.De
 	return &models.DeveloperModuleOwner{}, nil
 }
 
-// fakeAccountRepo knows no user, so every user has no permissions and the module owner check decides.
-type fakeAccountRepo struct{ repositories.UserAccountRepository }
+// fakeAccountRepo knows the users it is given (user id -> role id; nil map: none), so by default every user has no
+// permissions and the module owner check decides.
+type fakeAccountRepo struct {
+	repositories.UserAccountRepository
+	roles map[uint]uint
+}
 
-func (fakeAccountRepo) GetByID(id uint) (*models.UserAccount, error) { return nil, nil }
+func (f fakeAccountRepo) GetByID(id uint) (*models.UserAccount, error) {
+	if role, ok := f.roles[id]; ok {
+		return &models.UserAccount{RoleID: role}, nil
+	}
+	return nil, nil
+}
+
+// fakeRoleRepo: role supervisorRoleID may change release statuses, any other role may do nothing
+type fakeRoleRepo struct{ repositories.UserRoleRepository }
+
+const supervisorRoleID = 2
+
+func (fakeRoleRepo) FindByID(id uint) (*models.UserRole, error) {
+	role := &models.UserRole{}
+	if id == supervisorRoleID {
+		role.Permissions = []models.UserPermission{{Value: models.ChangeReleaseStatuses.String()}}
+	}
+	return role, nil
+}
 
 func (f *fakeModuleRepo) FindByID(id uint, preload bool) (*models.Module, error) {
 	for i := range f.modules {
@@ -119,9 +143,14 @@ func (f *fakeModuleRepo) SearchByKeywords(tags []string, org string) ([]models.M
 	return f.matching(tags, org), nil
 }
 
-func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, org string) ([]models.Module, int64, error) {
+func (f *fakeModuleRepo) SearchByComponents(nameTags []string, descrTags []string, tags []string, q []string, sort string, page int, pageSize int, visibility string, org string) ([]models.Module, int64, error) {
 	words := append(append(append(append([]string{}, nameTags...), descrTags...), tags...), q...)
-	found := f.matching(words, org)
+	var found []models.Module
+	for _, m := range f.matching(words, org) {
+		if visibility == "" || m.Visibility == visibility {
+			found = append(found, m)
+		}
+	}
 	return found, int64(len(found)), nil
 }
 
@@ -283,7 +312,7 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 	p.Set("release_folder", modRepo.releaseFolder)
 	p.Set("dev_folder", "dev")
 
-	userService := services.NewUserService(fakeDeveloperRepo{devs: modRepo.developers}, fakeAccountRepo{}, nil, nil, p)
+	userService := services.NewUserService(fakeDeveloperRepo{devs: modRepo.developers}, fakeAccountRepo{roles: modRepo.accountRoles}, nil, fakeRoleRepo{}, p)
 	ownershipService := services.NewModuleOwnershipService(nil, nil, fakeDevOwnerRepo{})
 	relRepo := &fakeReleaseRepo{releases: rels}
 	releaseService := services.NewReleaseService(relRepo, fakeStatusRepo{}, ownershipService, userService, p, nil)
@@ -314,7 +343,9 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 		g.GET("/download/release/:release", downloadHandler.DownloadPublicRelease)
 	}
 	addReads(api)
+	api.GET("/download/auth/release/:release", asUser(downloadHandler.AuthUserDownloadSpecificRelease))
 	api.POST("/supervise/accept/release/:releaseId", releaseHandler.AcceptRelease)
+	api.POST("/supervise/visibility/:moduleId", moduleHandler.SetVisibility)
 	api.POST("/modules/update", func(c *gin.Context) {
 		c.Set("userId", uint(5)) // the module owner
 		moduleHandler.Update(c)
@@ -334,6 +365,7 @@ func testRouterWithRepo(t *testing.T, modRepo *fakeModuleRepo, rels []models.Mod
 	inner.Use(func(c *gin.Context) {
 		c.Set("orgId", c.GetHeader("X-Org-ID"))
 		c.Set("orgRole", c.GetHeader("X-Org-Role"))
+		c.Set(middleware.InternalContextKey, true)
 		c.Next()
 	})
 	if m := reflect.ValueOf(releaseHandler).MethodByName("AcceptOrgRelease"); m.IsValid() {

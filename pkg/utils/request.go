@@ -31,10 +31,16 @@ import (
 // ErrNotFound is wrapped (%w) by service errors for an unknown module, release or name.
 var ErrNotFound = errors.New("not found")
 
-// StatusFor is the HTTP status of a failed read: 404 for ErrNotFound, 500 otherwise.
+// ErrPremium refuses the download of a premium release to anyone but the Wizard, its developer or a release supervisor.
+var ErrPremium = errors.New("this is a premium module: install it through the Wizard")
+
+// StatusFor is the HTTP status of a failed read: 404 for ErrNotFound, 403 for ErrPremium, 500 otherwise.
 func StatusFor(err error) int {
 	if errors.Is(err, ErrNotFound) {
 		return http.StatusNotFound
+	}
+	if errors.Is(err, ErrPremium) {
+		return http.StatusForbidden
 	}
 	return http.StatusInternalServerError
 }

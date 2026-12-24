@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/gclkaze/evamodulerepositoryserver/internal/middleware"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -126,7 +127,7 @@ func (h *DownloadHandler) DownloadPublicRelease(c *gin.Context) {
 		return
 	}
 	//no token attached, thus the release needs to be on ACCEPT STATUS
-	dest, filename, err := h.service.DownloadPublicRelease(release, channelOf(c))
+	dest, filename, err := h.service.DownloadPublicRelease(release, channelOf(c), c.GetBool(middleware.InternalContextKey))
 	if err != nil {
 		c.JSON(utils.StatusFor(err), utils.Err(err, err.Error()))
 		return

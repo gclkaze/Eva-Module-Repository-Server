@@ -25,7 +25,7 @@ const probePath = routes.APIGroup + routes.ModulesGroup + routes.ModuleLatestEnd
 func internalEngine() *gin.Engine {
 	return routes.NewInternalEngine(internalSecret, func(api *gin.RouterGroup) {
 		api.GET(routes.ModulesGroup+routes.ModuleLatestEndpoint, func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"org": c.GetString(middleware.OrgContextKey)})
+			c.JSON(http.StatusOK, gin.H{"org": c.GetString(middleware.OrgContextKey), "internal": c.GetBool(middleware.InternalContextKey)})
 		})
 	})
 }
@@ -61,8 +61,14 @@ func TestInternalPortNeedsTheSecret(t *testing.T) {
 func TestInternalPortTakesTheOrgFromTheHeader(t *testing.T) {
 	r := internalEngine()
 	w := internalGet(r, map[string]string{"X-Internal-Secret": internalSecret, "X-Org-ID": orgUUID})
-	var body struct{ Org string }
+	var body struct {
+		Org      string
+		Internal bool
+	}
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	if !body.Internal {
+		t.Errorf("internal port: want the request marked internal (premium downloads)")
+	}
 	if w.Code != http.StatusOK || body.Org != orgUUID {
 		t.Errorf("secret + X-Org-ID %s: want 200 and that org, got %d and org %q", orgUUID, w.Code, body.Org)
 	}

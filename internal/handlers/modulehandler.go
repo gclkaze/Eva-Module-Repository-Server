@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -301,6 +302,12 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		return
 	}
 
+	visibility := c.Query("visibility") // "" = every module
+	if visibility != "" && !validVisibility(visibility) {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("invalid visibility provided"))
+		return
+	}
+
 	sort, err := utils.ParseSearchSort(c.Query("sort"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, utils.Err(err, "invalid sort provided"))
@@ -322,7 +329,7 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		page, pageSize = 0, 0
 	}
 
-	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize, channelOf(c))
+	modules, total, err := h.service.SearchByComponents(nameTokens, descrTokens, tagTokens, qTokens, sort, page, pageSize, visibility, channelOf(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.Err(err, "Couldn't find the modules"))
 		return
@@ -333,6 +340,29 @@ func (h *ModuleHandler) SearchModulesByComponents(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(dto.ModuleSearchPage{Items: modules, Total: total, Page: page, PageSize: pageSize}, "Module search was complete"))
+}
+
+func validVisibility(v string) bool {
+	return v == models.VisibilityCommunity || v == models.VisibilityPremium
+}
+
+// SetVisibility answers POST /api/supervise/visibility/:moduleId (form field visibility), Admin and Maintainer only
+func (h *ModuleHandler) SetVisibility(c *gin.Context) {
+	id, err := utils.StringToUint(c.Param("moduleId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, utils.Err(err, "Invalid Module ID format"))
+		return
+	}
+	visibility := c.PostForm("visibility")
+	if !validVisibility(visibility) {
+		c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("visibility must be community or premium"))
+		return
+	}
+	if err := h.service.SetVisibility(id, visibility); err != nil {
+		c.JSON(utils.StatusFor(err), utils.Err(err, "Couldn't set the module visibility"))
+		return
+	}
+	c.JSON(http.StatusOK, utils.OkWithMessage(id, "Module visibility was set"))
 }
 
 func (h *ModuleHandler) GetUserModules(c *gin.Context) {
