@@ -11,7 +11,9 @@ import (
 
 const (
 	// InternalSecretEnv names the variable that holds the secret the Wizard sends on the internal port
-	InternalSecretEnv       = "MODREPO_INTERNAL_SECRET"
+	InternalSecretEnv = "MODREPO_INTERNAL_SECRET"
+	// LicenceSecretEnv names the variable that holds the secret only the licence server has, for the purge routes
+	LicenceSecretEnv        = "MODREPO_LICENCE_SECRET"
 	MinInternalSecretLength = 32
 	// OrgContextKey is where InternalAuth leaves the organization (a UUID string) taken from X-Org-ID
 	OrgContextKey = "orgId"
@@ -19,7 +21,16 @@ const (
 
 // InternalSecretFromEnv returns the internal secret, or "" when it is unset or too short
 func InternalSecretFromEnv() string {
-	secret := os.Getenv(InternalSecretEnv)
+	return secretFromEnv(InternalSecretEnv)
+}
+
+// LicenceSecretFromEnv returns the licence server's secret, or "" when it is unset or too short
+func LicenceSecretFromEnv() string {
+	return secretFromEnv(LicenceSecretEnv)
+}
+
+func secretFromEnv(name string) string {
+	secret := os.Getenv(name)
 	if len(secret) < MinInternalSecretLength {
 		return ""
 	}
