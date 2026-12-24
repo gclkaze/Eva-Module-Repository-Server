@@ -41,6 +41,8 @@ type ReleaseRepository interface {
 	GetModuleRelease(id uint, releaseID uint) (*models.ModuleRelease, error)
 	GetModuleReleases(id uint) ([]models.ModuleRelease, error)
 	GetAllModuleReleases(id uint) ([]models.ModuleRelease, error)
+	// GetModuleReleasesWithDeleted is GetAllModuleReleases with the soft-deleted ones, for the purge's counts
+	GetModuleReleasesWithDeleted(id uint) ([]models.ModuleRelease, error)
 	GetModuleReleasesIDs(id uint) ([]uint, error)
 	SearchModuleReleasesByTags(id uint, tags []string) ([]models.ModuleRelease, error)
 	GetModuleReleasesWithStatus(id uint, statusID uint) ([]models.ModuleRelease, error)
@@ -161,6 +163,12 @@ func (r releaseRepository) GetAllModuleReleases(id uint) ([]models.ModuleRelease
 		return nil, err
 	}
 	return results, nil
+}
+
+func (r releaseRepository) GetModuleReleasesWithDeleted(id uint) ([]models.ModuleRelease, error) {
+	var results []models.ModuleRelease
+	err := r.db.Unscoped().Where("module_id = ?", id).Find(&results).Error
+	return results, err
 }
 
 func (r releaseRepository) GetModuleReleaseByVersion(id uint, version string) (*models.ModuleRelease, error) {

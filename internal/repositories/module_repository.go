@@ -58,6 +58,9 @@ type ModuleRepository interface {
 	ReprExistsExcept(ownerID uint, id uint, repr string) (bool, error)
 
 	FindByOwner(owner *models.ModuleOwner) ([]models.Module, error)
+	// the two below are the purge of an organization (BL-391): they see and remove the soft-deleted rows too
+	FindAllByOwner(owner *models.ModuleOwner) ([]models.Module, error)
+	Purge(id uint) error
 
 	GetModules([]uint) ([]models.Module, error)
 
@@ -153,6 +156,32 @@ func (r moduleRepository) FindByOwner(owner *models.ModuleOwner) ([]models.Modul
 	}
 
 	return modules, nil
+}
+
+func (r moduleRepository) FindAllByOwner(owner *models.ModuleOwner) ([]models.Module, error) {
+	var modules []models.Module
+	err := r.db.Unscoped().Preload("Owner").Preload("Owner.Type").Where("owner_id = ?", owner.ID).Find(&modules).Error
+	return modules, err
+}
+
+// Purge deletes a module for real, in one transaction, with everything that belongs to it: the download statistics and
+// keyword links of its releases, the releases, its own keyword links and the module row. The keywords themselves stay.
+func (r moduleRepository) Purge(id uint) error {
+	const releases = "(SELECT id FROM module_releases WHERE module_id = ?)"
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		for _, q := range []string{
+			"DELETE FROM release_statistics WHERE release_id IN " + releases,
+			"DELETE FROM release_keywords WHERE module_release_id IN " + releases,
+			"DELETE FROM module_releases WHERE module_id = ?",
+			"DELETE FROM module_keywords WHERE module_id = ?",
+			"DELETE FROM modules WHERE id = ?",
+		} {
+			if err := tx.Exec(q, id).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (r moduleRepository) FindByNameOrReprNameOrRepoName(moduleName string, org string) (*models.Module, error) {
