@@ -22,6 +22,7 @@ package services
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -50,6 +51,7 @@ type ReleaseService struct {
 	logger              logger.ILogger
 	moduleService       *ModuleService
 	defaultDistFilename string
+	signingKey          ed25519.PrivateKey // nil: releases are accepted unsigned
 }
 
 func NewReleaseService(repo repositories.ReleaseRepository, statusRepo repositories.ReleaseStatusRepository, ownershipService *ModuleOwnershipService, u *UserService, p *properties.Properties, statRepo repositories.ReleaseStatisticsRepository) *ReleaseService {
@@ -560,6 +562,13 @@ func (s *ReleaseService) acceptRelease(releaseID uint) (uint, error) {
 		return 0, fmt.Errorf("version %s of module %d is already accepted by release %d: %w", rel.Version, rel.ModuleID, accepted.ID, ErrVersionAccepted)
 	}
 
+	//the file may have changed since it was suggested: hash it again, then sign
+	signature, err := s.sign(rel)
+	if err != nil {
+		return 0, err
+	}
+
+	rel.Signature = signature
 	rel.Status = *st
 	now := time.Now()
 	rel.ReleasedAt = &now
@@ -817,6 +826,7 @@ func (s *ReleaseService) CancelModuleRelease(userID uint, releaseID uint) (uint,
 
 	rel.Status = *st
 	rel.StatusID = st.ID
+	rel.Signature = ""
 	err = s.repo.Update(rel)
 	if err != nil {
 		return 0, err
@@ -860,6 +870,7 @@ func (s *ReleaseService) ChangeToPendingModuleRelease(userID uint, releaseID uin
 
 	rel.Status = *st
 	rel.StatusID = st.ID
+	rel.Signature = "" // the file was built again: the next accept signs it
 	err = s.repo.Update(rel)
 	if err != nil {
 		return 0, err

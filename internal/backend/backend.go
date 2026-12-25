@@ -29,6 +29,7 @@ import (
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
+	"github.com/gclkaze/evamodulerepositoryserver/pkg/runtime"
 	"github.com/magiconair/properties"
 )
 
@@ -77,6 +78,10 @@ func (be *EvaModuleRepositoryBackend) Initialize() error {
 		return err
 	}
 	be.jwtSecret = secret
+	signingKey, err := services.SigningKeyFromEnv()
+	if err != nil {
+		return err
+	}
 	be.properties = config.TheConfigReader.GetProperties()
 	be.db = db.NewEvaModuleRepositoryDatabase()
 	error := be.db.Initialize(be.properties)
@@ -85,7 +90,14 @@ func (be *EvaModuleRepositoryBackend) Initialize() error {
 		return error
 	}
 	error = be.initializeServices()
-	return error
+	if error != nil {
+		return error
+	}
+	if signingKey == nil {
+		runtime.CreateLogger(be.properties).Printf("backend", "%s is not set: releases are accepted unsigned", services.SigningKeyEnv)
+	}
+	be.releaseService.SetSigningKey(signingKey)
+	return nil
 }
 
 func (be *EvaModuleRepositoryBackend) initializeServices() error {

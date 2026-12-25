@@ -69,10 +69,18 @@ func approvalStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, utils.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, services.ErrVersionAccepted):
+	case errors.Is(err, services.ErrVersionAccepted), errors.Is(err, services.ErrReleaseFileChanged):
 		return http.StatusConflict
 	}
 	return http.StatusInternalServerError
+}
+
+// acceptRefusal is the body of a failed accept; a changed release file is named by its code.
+func acceptRefusal(err error) any {
+	if errors.Is(err, services.ErrReleaseFileChanged) {
+		return utils.Err(err, "release_file_changed")
+	}
+	return utils.Err(err, "Couldn't accept module release")
 }
 
 // RejectOrgRelease and AcceptOrgRelease are on the internal port only: the organization owner or admin
@@ -109,7 +117,7 @@ func (h *ReleaseHandler) AcceptOrgRelease(c *gin.Context) {
 	}
 	result, err := h.service.AcceptOrgModuleRelease(callerOf(c), releaseID)
 	if err != nil {
-		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
+		c.JSON(approvalStatus(err), acceptRefusal(err))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))
@@ -150,7 +158,7 @@ func (h *ReleaseHandler) AcceptRelease(c *gin.Context) {
 
 	result, err := h.service.AcceptModuleRelease(userID, releaseIDUint)
 	if err != nil {
-		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
+		c.JSON(approvalStatus(err), acceptRefusal(err))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))

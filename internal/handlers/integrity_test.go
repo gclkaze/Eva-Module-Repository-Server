@@ -155,6 +155,7 @@ type integrityEnv struct {
 	router        *gin.Engine
 	repo          *integrityReleaseRepo
 	releaseFolder string
+	releases      *services.ReleaseService
 }
 
 // newIntegrityEnv serves module 1 (owner user 5) whose working copy holds one file, with the given releases already stored.
@@ -214,7 +215,7 @@ func newIntegrityEnvFor(t *testing.T, releases []models.ModuleRelease, mod model
 	inner.GET("/org/pending/releases", releaseHandler.PendingOrgReleases)
 	api.GET("/releases/:id", releaseHandler.GetModuleReleases)
 	api.GET("/releases/:id/release/:releaseId", releaseHandler.GetModuleRelease)
-	return &integrityEnv{router: r, repo: repo, releaseFolder: modRepo.releaseFolder}
+	return &integrityEnv{router: r, repo: repo, releaseFolder: modRepo.releaseFolder, releases: releaseService}
 }
 
 func (e *integrityEnv) post(t *testing.T, path string, form url.Values) int {

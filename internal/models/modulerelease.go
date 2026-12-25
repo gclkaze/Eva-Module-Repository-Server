@@ -36,8 +36,9 @@ type ModuleRelease struct {
 	Status      ModuleReleaseStatus `gorm:"foreignKey:StatusID"`
 	Keywords    []Keyword           `gorm:"many2many:release_keywords;" json:"keywords,omitempty"`
 	DiskSize    int64               `json:"disk_size"`
-	Size        int64               `json:"size"`   // bytes of dist.tar.gz, set when it is built at suggest
-	Sha256      string              `json:"sha256"` // hex sha256 of dist.tar.gz, set with Size
+	Size        int64               `json:"size"`      // bytes of dist.tar.gz, set when it is built at suggest
+	Sha256      string              `json:"sha256"`    // hex sha256 of dist.tar.gz, set with Size
+	Signature   string              `json:"signature"` // base64 ed25519 signature, set at accept (services.SignedMessage); "" unsigned
 	CreatorID   uint                `json:"creator_id"`
 	Creator     Developer           `gorm:"foreignKey:CreatorID"`
 	Statistics  *ReleaseStatistics  `gorm:"foreignKey:ReleaseID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;"`
