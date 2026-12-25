@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"net/http"
 	"os"
 
@@ -39,17 +41,40 @@ func secretFromEnv(name string) string {
 	return secret
 }
 
+// InstanceOrg is the organization a dedicated instance's secret is registered for, by the secret's SHA-256 in hex;
+// "" when it is not registered (repositories.InstanceCredentialRepository.OrgBySecretHash).
+type InstanceOrg func(secretHash string) (string, error)
+
 // InternalAuth is for the internal port only: it needs X-Internal-Secret and takes the organization from X-Org-ID
 // (none = the General channel). It does not look at a login, so a must-change-password account does not matter here.
-func InternalAuth(secret string) gin.HandlerFunc {
+// With instance set, a dedicated instance's own secret is taken too, for its organization and the General channel
+// only (INSTANCE-MODREPO-SECRET).
+func InternalAuth(secret string, instance ...InstanceOrg) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if subtle.ConstantTimeCompare([]byte(c.GetHeader("X-Internal-Secret")), []byte(secret)) != 1 {
-			c.AbortWithStatus(http.StatusUnauthorized)
-			return
+		got := c.GetHeader("X-Internal-Secret")
+		instanceOrg := ""
+		if subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
+			if len(instance) == 1 && len(got) >= MinInternalSecretLength {
+				sum := sha256.Sum256([]byte(got))
+				org, err := instance[0](hex.EncodeToString(sum[:]))
+				if err != nil {
+					c.AbortWithStatus(http.StatusServiceUnavailable)
+					return
+				}
+				instanceOrg = org
+			}
+			if instanceOrg == "" {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return
+			}
 		}
 		if h := c.GetHeader("X-Org-ID"); h != "" {
 			if !utils.IsValidOrgID(h) {
 				c.AbortWithStatusJSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("invalid X-Org-ID"))
+				return
+			}
+			if instanceOrg != "" && h != instanceOrg {
+				c.AbortWithStatus(http.StatusForbidden)
 				return
 			}
 			c.Set(OrgContextKey, h)
