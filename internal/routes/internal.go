@@ -27,6 +27,7 @@ func InternalPort(publicPort string) (string, error) {
 // and the organization comes from the org header. The public engine never uses InternalAuth.
 func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin.Engine {
 	r := gin.Default()
+	r.Use(routePattern)
 	api := r.Group(APIGroup)
 	api.Use(middleware.InternalAuth(secret), middleware.OrgCaller())
 	addRoutes(api)

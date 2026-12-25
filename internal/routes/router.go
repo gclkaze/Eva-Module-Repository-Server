@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"net/http"
 
+	telemetry "github.com/gclkaze/eva-telemetry"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/backend"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/handlers"
@@ -41,6 +42,8 @@ type EvaModuleRepositoryRouter struct {
 
 	internalR    *gin.Engine // nil when the internal secret is not set: no internal port then
 	internalPort string
+
+	metrics *telemetry.Metrics // of both ports, served on the internal one (BL-326)
 
 	moduleHandler    *handlers.ModuleHandler
 	downloadHandler  *handlers.DownloadHandler
@@ -64,6 +67,9 @@ func (router *EvaModuleRepositoryRouter) SetUploadFileLimit(limit int64) int64 {
 }
 
 func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.EvaModuleRepositoryBackend) error {
+	router.metrics = telemetry.NewMetrics()
+	router.metrics.MustRegister(dependencyGauge("db", be.Ping))
+	r.Use(routePattern) // before the groups: a group copies the engine's middleware when it is made
 	router.api = r.Group(APIGroup)
 	router.moduleHandler = handlers.NewModuleHandler(be.GetModuleService())
 	router.releaseHandler = handlers.NewReleaseHandler(be.GetReleaseService())
@@ -246,6 +252,7 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		}
 		router.internalPort = internalPort
 		router.internalR = NewInternalEngine(secret, router.addInternalRoutes)
+		serveMetrics(router.internalR, router.metrics)
 		// the purge routes take the licence server's own secret; without it they are not there at all
 		addLicencePurgeRoutes(router.internalR, secret, handlers.NewPurgeHandler(be.GetModuleService()))
 	}
@@ -285,12 +292,14 @@ func (router *EvaModuleRepositoryRouter) Run() error {
 	}
 	if router.internalR != nil {
 		go func() {
-			if err := router.internalR.Run(router.internalPort); err != nil {
+			if err := http.ListenAndServe(router.internalPort, counted(router.metrics, router.internalR)); err != nil {
 				fmt.Println("internal port:", err)
 			}
 		}()
 	}
-	router.r.Run(router.port)
+	if err := http.ListenAndServe(router.port, counted(router.metrics, router.r)); err != nil {
+		fmt.Println("public port:", err)
+	}
 	return nil
 }
 

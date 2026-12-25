@@ -22,14 +22,29 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 
+	"github.com/gclkaze/eva-telemetry/redact"
 	"github.com/gclkaze/evamodulerepositoryserver/cmd/server"
+	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 )
 
 var TheServer *server.EvaModuleRepositoryServer
 
+// redactLogs passes every log line (the log package, logrus, gin's access line
+// and recovery) through redact.All: email addresses and secrets are replaced
+// (BL-326). It runs before the server is built: gin keeps the writer it finds.
+func redactLogs() {
+	log.SetOutput(redact.Writer{W: os.Stderr})
+	logrus.SetOutput(redact.Writer{W: os.Stderr})
+	gin.DefaultWriter = redact.Writer{W: os.Stdout}
+	gin.DefaultErrorWriter = redact.Writer{W: os.Stderr}
+}
+
 func main() {
+	redactLogs()
 	TheServer = server.NewEvaModuleRepositoryServer()
 	error := TheServer.Initialize()
 	if error != nil {
