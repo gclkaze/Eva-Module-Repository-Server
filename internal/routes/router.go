@@ -245,9 +245,12 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 			return err
 		}
 		router.internalPort = internalPort
-		router.internalR = NewInternalEngine(secret, router.addInternalRoutes)
-		// the purge routes take the licence server's own secret; without it they are not there at all
-		addLicencePurgeRoutes(router.internalR, secret, handlers.NewPurgeHandler(be.GetModuleService()))
+		instances := be.GetInstanceCredentialRepository()
+		router.internalR = NewInternalEngine(secret, router.addInternalRoutes, instances.OrgBySecretHash)
+		// the purge and instance-credential routes take the licence server's own secret; without it they are not there at all
+		purge := handlers.NewPurgeHandler(be.GetModuleService())
+		purge.Instances = instances
+		addLicencePurgeRoutes(router.internalR, secret, purge, handlers.NewInstanceCredentialHandler(instances))
 	}
 	return nil
 }

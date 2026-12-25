@@ -116,6 +116,7 @@ func (db *EvaModuleRepositoryDatabase) Initialize(p *properties.Properties) erro
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
 		&models.ReleaseLayoutMove{},
+		&models.InstanceCredential{},
 	)
 	if err != nil {
 		return fmt.Errorf("the database schema is not up to date and could not be migrated: %s", err.Error())
@@ -169,6 +170,7 @@ func (db *EvaModuleRepositoryDatabase) CleanDB() {
 		&models.Keyword{},
 		&models.ReleaseStatistics{},
 		&models.ReleaseLayoutMove{},
+		&models.InstanceCredential{},
 	)
 	if err != nil {
 		log.Fatal(err)
@@ -211,6 +213,10 @@ func (db *EvaModuleRepositoryDatabase) initializeRepositories() error {
 	db.userRoleRepo = repositories.NewUserRoleRepository(db.db)
 	db.releaseStatRepo = repositories.NewReleaseStatisticsRepository(db.db)
 	return nil
+}
+
+func (db EvaModuleRepositoryDatabase) GetInstanceCredentialRepository() repositories.InstanceCredentialRepository {
+	return repositories.NewInstanceCredentialRepository(db.db)
 }
 
 func (db EvaModuleRepositoryDatabase) GetReleaseStatisticsRepository() repositories.ReleaseStatisticsRepository {
