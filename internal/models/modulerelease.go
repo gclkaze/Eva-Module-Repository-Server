@@ -42,6 +42,9 @@ type ModuleRelease struct {
 	CreatorID   uint                `json:"creator_id"`
 	Creator     Developer           `gorm:"foreignKey:CreatorID"`
 	Statistics  *ReleaseStatistics  `gorm:"foreignKey:ReleaseID;references:ID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;"`
+
+	// base64 developer signature, checked at suggest and again at accept (services.DeveloperMessage)
+	DeveloperSignature string `json:"-"`
 }
 
 func NewModuleReleaseFromModule(m *Module, version string, status ModuleReleaseStatus, diskSize int64, creator Developer) *ModuleRelease {

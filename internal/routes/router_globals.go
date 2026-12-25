@@ -28,6 +28,7 @@ const (
 	RefreshEndpoint        = "/refresh"
 	ChangePasswordEndpoint = "/change-password"
 	RegisterEndpoint       = "/register"
+	DeveloperKeyEndpoint   = "/developer-key"
 
 	ModulesGroup           = "/modules"
 	ModuleSearchEndpoint   = "/search"
@@ -62,6 +63,7 @@ const (
 	SuperviseGetEndpoint                = "/get"
 	SuperviseGetUsersEndpoint           = "/users"
 	SuperviseCreateDeveloperEndpoint    = "/create/developer"
+	SuperviseDeveloperKeyEndpoint       = "/developer-key"
 
 	// internal port only: an organization's owner or admin approves the releases of the organization's modules
 	OrgGroup                 = "/org"

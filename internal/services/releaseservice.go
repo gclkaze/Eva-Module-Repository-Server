@@ -264,7 +264,7 @@ func (s ReleaseService) userHasPendingRelease(userID uint) (bool, error) {
 	return false, nil
 }
 
-func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Module, version string, sz int64, releaseDescription string, tags []models.Keyword) (uint, error) {
+func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Module, version string, sz int64, releaseDescription string, tags []models.Keyword, developerSignature string) (uint, error) {
 	modID := mod.ID
 
 	res, err := s.moduleHasPendingRelease(modID)
@@ -294,12 +294,20 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 		return 0, err
 	}
 
+	//a developer with a signing key signs the release; checked before anything is written
+	signature, err := s.checkSuggestSignature(dev.ID, mod, version, developerSignature)
+	if err != nil {
+		return 0, err
+	}
+
 	var newRelease *models.ModuleRelease
 	if releaseDescription == "" && len(tags) == 0 {
 		newRelease = models.NewModuleReleaseFromModule(mod, version, *st, sz, dev)
 	} else {
 		newRelease = models.NewModuleReleaseFromModuleWithParameters(mod, version, *st, sz, dev, releaseDescription, tags)
 	}
+
+	newRelease.DeveloperSignature = signature
 
 	// dist.tar.gz is built now, so its size and sha256 are those of what was suggested
 	err = s.createReleaseFolder(newRelease)
@@ -565,6 +573,11 @@ func (s *ReleaseService) acceptRelease(releaseID uint) (uint, error) {
 	//the file may have changed since it was suggested: hash it again, then sign
 	signature, err := s.sign(rel)
 	if err != nil {
+		return 0, err
+	}
+
+	//a developer with a signing key: the developer's signature must fit the stored release too
+	if err := s.checkAcceptSignature(rel); err != nil {
 		return 0, err
 	}
 

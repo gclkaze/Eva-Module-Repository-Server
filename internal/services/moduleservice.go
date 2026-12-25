@@ -412,7 +412,7 @@ func (s ModuleService) GetFolderSize(mod *models.Module) (int64, error) {
 	return sz, nil
 }
 
-func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, version string, description string, tags string, shouldInheritTags bool) (uint, error) {
+func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, version string, description string, tags string, shouldInheritTags bool, developerSignature string) (uint, error) {
 	userID := caller.UserID
 	mod, err := s.GetModule(modID)
 	if err != nil {
@@ -451,7 +451,7 @@ func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, vers
 		s.logger.Errorf("module service", "couldn't process tags for %d and module %d, version %s, got error : %s", userID, modID, version, err.Error())
 		return 0, fmt.Errorf("couldn't process release tags")
 	}
-	return s.releaseService.SuggestUserModuleRelease(userID, mod, version, diskSize, description, keywords)
+	return s.releaseService.SuggestUserModuleRelease(userID, mod, version, diskSize, description, keywords, developerSignature)
 }
 
 func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, mod *models.Module) ([]models.Keyword, error) {

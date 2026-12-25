@@ -79,6 +79,10 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		authGroup.POST(RefreshEndpoint, router.authHandler.Refresh)
 		authGroup.POST(RegisterEndpoint, router.authHandler.Register)
 		authGroup.POST(ChangePasswordEndpoint, router.middleWare.AuthMiddlewareAllowPasswordChange(be.GetJWTSecret()), router.authHandler.ChangePassword)
+		authGroup.POST(DeveloperKeyEndpoint, router.middleWare.AuthMiddleware(be.GetJWTSecret()),
+			router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
+				models.SuggestMyModule,
+			})), router.authHandler.RegisterDeveloperKey)
 	}
 
 	modules := router.api.Group(ModulesGroup)
@@ -216,6 +220,11 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 			models.BanUsers,
 			models.UnbanUsers,
 		})), router.superviseHandler.CreateDeveloper)
+
+		supervision.POST(SuperviseDeveloperKeyEndpoint+"/:userId", router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
+			models.BanUsers,
+			models.UnbanUsers,
+		})), router.superviseHandler.SetDeveloperKey)
 
 		supervision.GET(SuperviseGetUsersEndpoint, router.middleWare.AuthMiddleware(be.GetJWTSecret()), router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 			models.BanUsers,

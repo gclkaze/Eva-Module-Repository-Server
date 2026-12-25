@@ -249,7 +249,11 @@ func (h *ModuleHandler) SuggestRelease(c *gin.Context) {
 		shouldInheritTags = true
 	}
 
-	id, err := h.service.SuggestUserModuleRelease(callerOf(c), modIDUint, version, releaseDescription, tags, shouldInheritTags)
+	id, err := h.service.SuggestUserModuleRelease(callerOf(c), modIDUint, version, releaseDescription, tags, shouldInheritTags, c.PostForm("developerSignature"))
+	if code := developerSignatureCode(err); code != "" {
+		c.JSON(http.StatusUnprocessableEntity, utils.Err(err, code))
+		return
+	}
 	if errors.Is(err, services.ErrVersionAccepted) {
 		c.JSON(http.StatusConflict, utils.Err(err, "Couldn't suggest module release"))
 		return

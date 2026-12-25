@@ -36,6 +36,17 @@ type DeveloperRepository interface {
 	Ban(id uint) (bool, error)
 	FindByIDTx(tx *gorm.DB, id uint) (*models.Developer, error)
 	Get() ([]models.Developer, error)
+	// SetSigningKey stores the developer's public key; without replace only when none is stored, and answers whether it did
+	SetSigningKey(developerID uint, publicKey string, replace bool) (bool, error)
+}
+
+func (d *developerRepository) SetSigningKey(developerID uint, publicKey string, replace bool) (bool, error) {
+	q := d.db.Model(&models.Developer{}).Where("id = ?", developerID)
+	if !replace {
+		q = q.Where("signing_public_key = ?", "")
+	}
+	res := q.Update("signing_public_key", publicKey)
+	return res.RowsAffected > 0, res.Error
 }
 
 type developerRepository struct {

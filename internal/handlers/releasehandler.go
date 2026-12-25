@@ -71,14 +71,30 @@ func approvalStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, services.ErrVersionAccepted), errors.Is(err, services.ErrReleaseFileChanged):
 		return http.StatusConflict
+	case developerSignatureCode(err) != "":
+		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError
 }
 
-// acceptRefusal is the body of a failed accept; a changed release file is named by its code.
+// developerSignatureCode is the code of a refused developer signature, "" for any other error.
+func developerSignatureCode(err error) string {
+	switch {
+	case errors.Is(err, services.ErrDeveloperSignatureRequired):
+		return "developer_signature_required"
+	case errors.Is(err, services.ErrDeveloperSignatureInvalid):
+		return "developer_signature_invalid"
+	}
+	return ""
+}
+
+// acceptRefusal is the body of a failed accept; a changed release file or a bad developer signature is named by its code.
 func acceptRefusal(err error) any {
 	if errors.Is(err, services.ErrReleaseFileChanged) {
 		return utils.Err(err, "release_file_changed")
+	}
+	if code := developerSignatureCode(err); code != "" {
+		return utils.Err(err, code)
 	}
 	return utils.Err(err, "Couldn't accept module release")
 }
