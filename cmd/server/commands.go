@@ -13,8 +13,28 @@ import (
 //
 //	sign-releases               sign every accepted release with MODREPO_SIGNING_KEY
 //	generate-signing-key <dir>  write a new key pair into <dir>; prints the paths only
+//	fix-developer-owners [--dry-run]
+//	                            record the right developer on developer-owned modules and their releases; prints
+//	                            counts only. Safe to run again.
 func RunCommand(args []string, out io.Writer) error {
 	switch {
+	case args[0] == "fix-developer-owners" && (len(args) == 1 || len(args) == 2 && args[1] == "--dry-run"):
+		config.Init()
+		be := backend.NewEvaModuleRepositoryBackend()
+		if err := be.Initialize(); err != nil {
+			return err
+		}
+		dryRun := len(args) == 2
+		fix, err := be.GetModuleOwnershipService().FixDeveloperOwners(dryRun)
+		if err != nil {
+			return err
+		}
+		verb := "fixed"
+		if dryRun {
+			verb = "would fix"
+		}
+		fmt.Fprintf(out, "%s %d developer links and %d releases; %d owners without a developer record\n", verb, fix.Links, fix.Releases, fix.NoDeveloper)
+		return nil
 	case args[0] == "generate-signing-key" && len(args) == 2:
 		private, public, err := services.GenerateSigningKey(args[1])
 		if err != nil {
@@ -38,5 +58,5 @@ func RunCommand(args []string, out io.Writer) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("unknown command: use sign-releases or generate-signing-key <dir>")
+	return fmt.Errorf("unknown command: use sign-releases, generate-signing-key <dir> or fix-developer-owners [--dry-run]")
 }

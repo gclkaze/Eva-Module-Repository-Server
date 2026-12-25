@@ -161,7 +161,7 @@ type integrityEnv struct {
 
 // newIntegrityEnv serves module 1 (owner user 5) whose working copy holds one file, with the given releases already stored.
 func newIntegrityEnv(t *testing.T, releases []models.ModuleRelease) *integrityEnv {
-	return newIntegrityEnvFor(t, releases, testModule(1, "alpha"), "dev/0/1", nil)
+	return newIntegrityEnvFor(t, releases, testModule(1, "alpha"), "dev/5/1", nil)
 }
 
 // newIntegrityEnvFor serves module mod (id 1) whose working copy is at srcRel under the module folder;

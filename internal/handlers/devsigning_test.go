@@ -95,7 +95,7 @@ func devSignature(priv ed25519.PrivateKey, version string, file []byte) string {
 func devEnv(t *testing.T, publicKey string) (*integrityEnv, map[uint]models.Developer, []byte) {
 	t.Helper()
 	devs := map[uint]models.Developer{5: developer(5, 5, "", publicKey)}
-	e := newIntegrityEnvFor(t, nil, testModule(1, "alpha"), "dev/0/1", devs)
+	e := newIntegrityEnvFor(t, nil, testModule(1, "alpha"), "dev/5/1", devs)
 	file := []byte("the module package")
 	if err := os.WriteFile(filepath.Join(e.devCopy, "module.tar.gz"), file, 0o644); err != nil {
 		t.Fatal(err)

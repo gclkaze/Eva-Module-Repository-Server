@@ -57,7 +57,7 @@ func TestSignedMessage(t *testing.T) {
 }
 
 func TestAcceptSignsAGeneralRelease(t *testing.T) {
-	e, pub := signingEnv(t, testModule(1, "alpha"), "dev/0/1")
+	e, pub := signingEnv(t, testModule(1, "alpha"), "dev/5/1")
 	if code := e.suggest(t, "1.0.0"); code != 200 {
 		t.Fatalf("suggest: %d", code)
 	}
@@ -100,7 +100,7 @@ func TestAcceptRefusesAChangedFile(t *testing.T) {
 		"gone":    os.Remove,
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, _ := signingEnv(t, testModule(1, "alpha"), "dev/0/1")
+			e, _ := signingEnv(t, testModule(1, "alpha"), "dev/5/1")
 			if code := e.suggest(t, "1.0.0"); code != 200 {
 				t.Fatalf("suggest: %d", code)
 			}
@@ -141,7 +141,7 @@ func TestCancelAndToPendingClearTheSignature(t *testing.T) {
 		"pending": func(s *services.ReleaseService) (uint, error) { return s.ChangeToPendingModuleRelease(5, 1) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, _ := signingEnv(t, testModule(1, "alpha"), "dev/0/1")
+			e, _ := signingEnv(t, testModule(1, "alpha"), "dev/5/1")
 			e.suggest(t, "1.0.0")
 			e.accept(t, "1")
 			if _, err := undo(e.releases); err != nil {

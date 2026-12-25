@@ -18,7 +18,7 @@ const (
 // ErrNoOrgLink is the answer to "for my organization" from a developer whose account is not linked to an organization.
 var ErrNoOrgLink = errors.New("this developer account is not linked to an organization: ask an organization admin to link it before publishing for the organization")
 
-// Caller is who asks. A login on the public port sets only UserID (a developer id); the internal port sets
+// Caller is who asks. A login on the public port sets only UserID (a user account id); the internal port sets
 // OrgID and OrgRole from the Wizard. The public port never sets OrgID, so it never matches an organization.
 type Caller struct {
 	UserID  uint
@@ -101,15 +101,14 @@ func (s ModuleService) orgSourcePath(mod *models.Module) string {
 	return fmt.Sprintf("%s/%s/%s/%d", s.moduleFolder, orgFolder, mod.Owner.OrgRef, mod.ID)
 }
 
-// sourcePath is the working folder of a module: the developer's (dev folder/<developer id>/<module id>) or,
-// for an organization's module, the organization's.
+// sourcePath is the working folder of a module: the developer's (GetModulePath) or, for an organization's module,
+// the organization's.
 func (s ModuleService) sourcePath(mod *models.Module) (string, error) {
 	if mod.Owner.IsOrganization() {
 		return s.orgSourcePath(mod), nil
 	}
-	dmo, err := s.ownershipService.developerOwnerOf(mod)
-	if err != nil {
+	if _, err := s.ownershipService.developerOwnerOf(mod); err != nil {
 		return "", err
 	}
-	return s.GetModulePath(dmo, mod), nil
+	return s.GetModulePath(mod), nil
 }

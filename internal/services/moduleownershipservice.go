@@ -90,6 +90,11 @@ func (s *ModuleOwnershipService) CreateDeveloperModuleOwnerTx(tx *gorm.DB, d *mo
 	return s.devModuleOwnerRepo.CreateTx(tx, d, mo)
 }
 
+// FixDeveloperOwners is the one-off data fix of the command fix-developer-owners
+func (s *ModuleOwnershipService) FixDeveloperOwners(dryRun bool) (repositories.DeveloperOwnerFix, error) {
+	return s.devModuleOwnerRepo.FixDeveloperOwners(dryRun)
+}
+
 func (s ModuleOwnershipService) FindDeveloperModuleOwner(mo *models.ModuleOwner) (*models.DeveloperModuleOwner, error) {
 	if mo.Type.Label != models.Dev.String() {
 		return nil, nil
