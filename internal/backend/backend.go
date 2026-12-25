@@ -119,6 +119,10 @@ func (be *EvaModuleRepositoryBackend) GetModuleRepository() repositories.ModuleR
 	return be.db.GetModuleRepository()
 }
 
+func (be *EvaModuleRepositoryBackend) GetInstanceCredentialRepository() repositories.InstanceCredentialRepository {
+	return be.db.GetInstanceCredentialRepository()
+}
+
 func (be *EvaModuleRepositoryBackend) GetModuleService() *services.ModuleService {
 	return be.moduleService
 }

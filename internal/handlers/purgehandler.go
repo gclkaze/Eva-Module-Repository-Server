@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -12,6 +13,8 @@ import (
 // PurgeHandler serves the purge routes of BL-391 (docs/data-lifecycle.md section 2) on the internal port only.
 type PurgeHandler struct {
 	service *services.ModuleService
+	// Instances: a purged organization's instance credentials go with it (nil in some tests)
+	Instances repositories.InstanceCredentialRepository
 }
 
 func NewPurgeHandler(service *services.ModuleService) *PurgeHandler {
@@ -57,6 +60,12 @@ func (h *PurgeHandler) purge(c *gin.Context, remove bool) (map[string]int64, boo
 		if !utils.IsValidOrgID(req.Owner.ID) {
 			c.JSON(http.StatusBadRequest, utils.ErrWithSimpleMessage("invalid owner.id"))
 			return nil, false
+		}
+		if remove && h.Instances != nil {
+			if err := h.Instances.DeleteByOrg(req.Owner.ID); err != nil {
+				c.JSON(http.StatusInternalServerError, utils.Err(err, "couldn't purge the organization"))
+				return nil, false
+			}
 		}
 		counts, err := h.service.PurgeOrg(req.Owner.ID, remove)
 		if err != nil {
