@@ -17,10 +17,11 @@ func TestPremiumDownload(t *testing.T) {
 	rels := []models.ModuleRelease{testRelease(1, 1, "v1.0.0", true), testRelease(2, 2, "v1.0.0", true)}
 	for i := range rels {
 		rels[i].Statistics = nil // no download counter: the fake repository has no database
-		rels[i].CreatorID = 6
+		rels[i].CreatorID = 60
 	}
-	// testModule's developer owner is 5
-	repo := &fakeModuleRepo{modules: []models.Module{paid, free}, accountRoles: map[uint]uint{5: 1, 6: 1, 8: 1, 9: supervisorRoleID}}
+	// testModule's developer owner is account 5; account 6 is developer 60, and developer 6 is someone else
+	repo := &fakeModuleRepo{modules: []models.Module{paid, free}, accountRoles: map[uint]uint{5: 1, 6: 1, 8: 1, 9: supervisorRoleID, 60: 1},
+		developers: map[uint]models.Developer{60: developer(60, 6, "", ""), 6: developer(6, 60, "", "")}}
 	r := testRouterWith(t, repo, rels)
 	seed(t, repo.releaseFolder, map[string]string{"owner-3/gold/v1.0.0/dist.tar.gz": "gold", "owner-3/tin/v1.0.0/dist.tar.gz": "tin"})
 
@@ -37,6 +38,7 @@ func TestPremiumDownload(t *testing.T) {
 		{"login, another developer, community", "/api/download/auth/release/tin@1.0.0", 8, http.StatusOK},
 		{"login, the module's developer", "/api/download/auth/release/gold@1.0.0", 5, http.StatusOK},
 		{"login, the release's creator", "/api/download/auth/release/gold@1.0.0", 6, http.StatusOK},
+		{"login, the account with the creator's developer id", "/api/download/auth/release/gold@1.0.0", 60, http.StatusForbidden},
 		{"login, a release supervisor", "/api/download/auth/release/gold@1.0.0", 9, http.StatusOK},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.url, nil)

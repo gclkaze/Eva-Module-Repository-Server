@@ -30,6 +30,14 @@ import (
 var TheServer *server.EvaModuleRepositoryServer
 
 func main() {
+	// one-off commands a person runs (Q8-13); without an argument the server starts
+	if len(os.Args) > 1 {
+		if err := server.RunCommand(os.Args[1:], os.Stdout); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		return
+	}
 	TheServer = server.NewEvaModuleRepositoryServer()
 	error := TheServer.Initialize()
 	if error != nil {

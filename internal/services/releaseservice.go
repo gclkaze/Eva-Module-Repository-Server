@@ -22,6 +22,7 @@ package services
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -50,6 +51,7 @@ type ReleaseService struct {
 	logger              logger.ILogger
 	moduleService       *ModuleService
 	defaultDistFilename string
+	signingKey          ed25519.PrivateKey // nil: releases are accepted unsigned
 }
 
 func NewReleaseService(repo repositories.ReleaseRepository, statusRepo repositories.ReleaseStatusRepository, ownershipService *ModuleOwnershipService, u *UserService, p *properties.Properties, statRepo repositories.ReleaseStatisticsRepository) *ReleaseService {
@@ -262,7 +264,7 @@ func (s ReleaseService) userHasPendingRelease(userID uint) (bool, error) {
 	return false, nil
 }
 
-func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Module, version string, sz int64, releaseDescription string, tags []models.Keyword) (uint, error) {
+func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Module, version string, sz int64, releaseDescription string, tags []models.Keyword, developerSignature string) (uint, error) {
 	modID := mod.ID
 
 	res, err := s.moduleHasPendingRelease(modID)
@@ -292,12 +294,20 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 		return 0, err
 	}
 
+	//a developer with a signing key signs the release; checked before anything is written
+	signature, err := s.checkSuggestSignature(dev.ID, mod, version, developerSignature)
+	if err != nil {
+		return 0, err
+	}
+
 	var newRelease *models.ModuleRelease
 	if releaseDescription == "" && len(tags) == 0 {
 		newRelease = models.NewModuleReleaseFromModule(mod, version, *st, sz, dev)
 	} else {
 		newRelease = models.NewModuleReleaseFromModuleWithParameters(mod, version, *st, sz, dev, releaseDescription, tags)
 	}
+
+	newRelease.DeveloperSignature = signature
 
 	// dist.tar.gz is built now, so its size and sha256 are those of what was suggested
 	err = s.createReleaseFolder(newRelease)
@@ -328,7 +338,7 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 // organization's module is released by the developer who suggests it.
 func (s *ReleaseService) creatorOf(userID uint, mod *models.Module) (models.Developer, error) {
 	if mod.Owner.IsOrganization() {
-		dev, err := s.userService.FindByID(userID)
+		dev, err := s.userService.FindByAccountID(userID)
 		if err != nil {
 			return models.Developer{}, err
 		}
@@ -560,6 +570,18 @@ func (s *ReleaseService) acceptRelease(releaseID uint) (uint, error) {
 		return 0, fmt.Errorf("version %s of module %d is already accepted by release %d: %w", rel.Version, rel.ModuleID, accepted.ID, ErrVersionAccepted)
 	}
 
+	//the file may have changed since it was suggested: hash it again, then sign
+	signature, err := s.sign(rel)
+	if err != nil {
+		return 0, err
+	}
+
+	//a developer with a signing key: the developer's signature must fit the stored release too
+	if err := s.checkAcceptSignature(rel); err != nil {
+		return 0, err
+	}
+
+	rel.Signature = signature
 	rel.Status = *st
 	now := time.Now()
 	rel.ReleasedAt = &now
@@ -817,6 +839,7 @@ func (s *ReleaseService) CancelModuleRelease(userID uint, releaseID uint) (uint,
 
 	rel.Status = *st
 	rel.StatusID = st.ID
+	rel.Signature = ""
 	err = s.repo.Update(rel)
 	if err != nil {
 		return 0, err
@@ -860,6 +883,7 @@ func (s *ReleaseService) ChangeToPendingModuleRelease(userID uint, releaseID uin
 
 	rel.Status = *st
 	rel.StatusID = st.ID
+	rel.Signature = "" // the file was built again: the next accept signs it
 	err = s.repo.Update(rel)
 	if err != nil {
 		return 0, err

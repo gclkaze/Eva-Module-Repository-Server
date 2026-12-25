@@ -24,7 +24,7 @@ import (
 
 func linkedDevelopers() map[uint]models.Developer {
 	d := func(id uint, handle string, org string) models.Developer {
-		dev := models.Developer{Handle: handle, OrgID: org}
+		dev := models.Developer{Handle: handle, OrgID: org, UserID: id}
 		dev.ID = id
 		return dev
 	}

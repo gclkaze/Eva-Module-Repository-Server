@@ -180,7 +180,14 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 		return false, "", "", fmt.Errorf("couldn't find Module Release %s: %w", release, err)
 	}
 
-	if !userCanGetAnyRelease && rel.CreatorID != userID {
+	// a release's creator is a developer id, the login names the account
+	dev, err := h.service.GetReleaseService().GetUserService().FindByAccountID(userID)
+	if err != nil {
+		return false, "", "", err
+	}
+	isCreator := dev != nil && rel.CreatorID == dev.ID
+
+	if !userCanGetAnyRelease && !isCreator {
 		if rel.Status.Label != repositories.Accepted.String() {
 			return false, "", "", fmt.Errorf("no ACCEPTED release found with name %s: %w", release, utils.ErrNotFound)
 		}
@@ -191,7 +198,7 @@ func (h *DownloadService) AuthUserDownloadSpecificRelease(userID uint, release s
 		return false, "", "", fmt.Errorf("couldn't find Release Module related to release %s", release)
 	}
 	// a premium release: its release creator, the module's developer and release supervisors only
-	if mod.Visibility == models.VisibilityPremium && !userCanGetAnyRelease && rel.CreatorID != userID && !(Caller{UserID: userID}).CanManage(mod) {
+	if mod.Visibility == models.VisibilityPremium && !userCanGetAnyRelease && !isCreator && !(Caller{UserID: userID}).CanManage(mod) {
 		return false, "", "", fmt.Errorf("%s: %w", release, utils.ErrPremium)
 	}
 

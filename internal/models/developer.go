@@ -33,6 +33,8 @@ type Developer struct {
 	UserAccount UserAccount `gorm:"foreignKey:UserID"`
 	Active      bool        `json:"is_active"`
 	OrgID       string      `json:"org_id" gorm:"type:varchar(36)"` // the platform organization (UUID) the developer belongs to; "" = none
+	// base64 ed25519 public key the developer signs releases with (Q8-13); "" = none registered
+	SigningPublicKey string `json:"-" gorm:"type:varchar(64);not null;default:''"`
 }
 
 func NewDeveloper(handle string, firstName string, lastName string, userID uint, userAccount UserAccount, active bool) *Developer {
