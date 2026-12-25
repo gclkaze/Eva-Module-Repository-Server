@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/gclkaze/eva-storage v0.3.0
-	github.com/gclkaze/eva-telemetry v0.2.1-0.20261223074402-24e223136f94
+	github.com/gclkaze/eva-telemetry v0.2.1-0.20261225201629-ab7976d34d86
 	github.com/gin-gonic/gin v1.11.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/gosimple/slug v1.15.0

@@ -17,8 +17,8 @@ github.com/gabriel-vasile/mimetype v1.4.8 h1:FfZ3gj38NjllZIeJAmMhr+qKL8Wu+nOoI3G
 github.com/gabriel-vasile/mimetype v1.4.8/go.mod h1:ByKUIKGjh1ODkGM1asKUbQZOLGrPjydw3hYPU2YU9t8=
 github.com/gclkaze/eva-storage v0.3.0 h1:1X+JBwiP0KVvtfaiKuLlwNxXU3TuHqXGgUETOanK5Vc=
 github.com/gclkaze/eva-storage v0.3.0/go.mod h1:Sxw182Js68sR6XCs6ZXe8zQuJL7oCUpoaAa8DXDwVYo=
-github.com/gclkaze/eva-telemetry v0.2.1-0.20261223074402-24e223136f94 h1:eFRHPndknct5ypQN4t3dd9PcW6sY89cIZVk+kF6Y4zg=
-github.com/gclkaze/eva-telemetry v0.2.1-0.20261223074402-24e223136f94/go.mod h1:kW5XvlRSDaHFhwvI2BGBcCLDZbhAgBiopEkwTToTy8M=
+github.com/gclkaze/eva-telemetry v0.2.1-0.20261225201629-ab7976d34d86 h1:z7vLq//nK4Us4RbIPaQEKE1cbzu2WyP08OPsP2DdSt4=
+github.com/gclkaze/eva-telemetry v0.2.1-0.20261225201629-ab7976d34d86/go.mod h1:kW5XvlRSDaHFhwvI2BGBcCLDZbhAgBiopEkwTToTy8M=
 github.com/gin-contrib/sse v1.1.0 h1:n0w2GMuUpWDVp7qSpvze6fAu9iRxJY4Hmj6AmBOU05w=
 github.com/gin-contrib/sse v1.1.0/go.mod h1:hxRZ5gVpWMT7Z0B0gSNYqqsSCNIJMjzvm6fqCz9vjwM=
 github.com/gin-gonic/gin v1.11.0 h1:OW/6PLjyusp2PPXtyxKHU0RbX6I/l28FTdDlae5ueWk=
