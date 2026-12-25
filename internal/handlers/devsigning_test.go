@@ -22,7 +22,47 @@ import (
 )
 
 func (f fakeDeveloperRepo) FindByUserAccountID(id uint) (*models.Developer, error) {
-	return f.FindByID(id)
+	for _, d := range f.devs {
+		if d.UserID == id {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+// developer is one developer record: developer id, account id, organization and registered key.
+func developer(id, account uint, org, key string) models.Developer {
+	d := models.Developer{UserID: account, OrgID: org, SigningPublicKey: key}
+	d.ID = id
+	return d
+}
+
+// The account id and the developer id differ: the developer of the account is used, not the one with that id.
+func TestOrgReleaseUsesTheDeveloperOfTheAccount(t *testing.T) {
+	public, priv := devKey(t)
+	devs := map[uint]models.Developer{60: developer(60, 6, orgA, public), 6: developer(6, 99, orgB, "")}
+	e := newIntegrityEnvFor(t, nil, orgModule(1, "alpha", orgA), "orgs/"+orgA+"/1", devs)
+	file := []byte("the module package")
+	if err := os.WriteFile(filepath.Join(e.devCopy, "module.tar.gz"), file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	suggest := func(signature string) (int, string) {
+		form := url.Values{"modId": {"1"}, "version": {"1.0.0"}, "developerSignature": {signature}}
+		return send(e.router, "POST", "/api/as/modules/suggest", map[string]string{"X-Test-User": "6"}, form)
+	}
+	if code, body := suggest(""); code != 422 || !strings.Contains(body, "developer_signature_required") {
+		t.Fatalf("unsigned: %d %s, want 422 developer_signature_required", code, body)
+	}
+	if code, body := suggest(devSignature(priv, "1.0.0", file)); code != 200 {
+		t.Fatalf("signed: %d %s", code, body)
+	}
+	if rel, _ := e.repo.FindByID(1); rel.CreatorID != 60 {
+		t.Errorf("creator = %d, want the account's developer 60", rel.CreatorID)
+	}
+	code, body := send(e.router, "POST", "/internal/api/org/accept/release/1", map[string]string{"X-Org-ID": orgA, "X-Org-Role": "admin"}, nil)
+	if code != 200 {
+		t.Errorf("accept: %d %s", code, body)
+	}
 }
 
 func (f fakeDeveloperRepo) SetSigningKey(id uint, key string, replace bool) (bool, error) {
@@ -51,10 +91,10 @@ func devSignature(priv ed25519.PrivateKey, version string, file []byte) string {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, msg))
 }
 
-// devEnv is the integrity env whose module holds module.tar.gz; developer 0 (the fake module owner) has publicKey.
+// devEnv is the integrity env whose module holds module.tar.gz; the owner (account 5) has publicKey.
 func devEnv(t *testing.T, publicKey string) (*integrityEnv, map[uint]models.Developer, []byte) {
 	t.Helper()
-	devs := map[uint]models.Developer{0: {SigningPublicKey: publicKey}}
+	devs := map[uint]models.Developer{5: developer(5, 5, "", publicKey)}
 	e := newIntegrityEnvFor(t, nil, testModule(1, "alpha"), "dev/0/1", devs)
 	file := []byte("the module package")
 	if err := os.WriteFile(filepath.Join(e.devCopy, "module.tar.gz"), file, 0o644); err != nil {
@@ -139,7 +179,7 @@ func TestAcceptChecksTheDeveloperSignatureAgain(t *testing.T) {
 		if code, body := e.suggestSigned("1.0.0", ""); code != 200 {
 			t.Fatalf("suggest: %d %s", code, body)
 		}
-		devs[0] = models.Developer{SigningPublicKey: public}
+		devs[5] = developer(5, 5, "", public)
 		refused(t, e, "developer_signature_required")
 	})
 	t.Run("key replaced after suggest", func(t *testing.T) {
@@ -147,7 +187,7 @@ func TestAcceptChecksTheDeveloperSignatureAgain(t *testing.T) {
 		if code, body := e.suggestSigned("1.0.0", devSignature(priv, "1.0.0", file)); code != 200 {
 			t.Fatalf("suggest: %d %s", code, body)
 		}
-		devs[0] = models.Developer{SigningPublicKey: newPublic}
+		devs[5] = developer(5, 5, "", newPublic)
 		refused(t, e, "developer_signature_invalid")
 	})
 	// back to pending builds the dist from the folder as it is now: a swapped package is caught
@@ -180,9 +220,7 @@ func TestWithoutADeveloperKeyNothingChanges(t *testing.T) {
 
 func TestRegisterAndReplaceTheDeveloperKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	ada := models.Developer{}
-	ada.ID = 5
-	devs := map[uint]models.Developer{5: ada}
+	devs := map[uint]models.Developer{5: developer(5, 5, "", "")}
 	users := services.NewUserService(fakeDeveloperRepo{devs: devs}, fakeAccountRepo{}, nil, nil, properties.NewProperties())
 	r := gin.New()
 	r.POST("/key", asUser((&AuthHandler{userService: users}).RegisterDeveloperKey))

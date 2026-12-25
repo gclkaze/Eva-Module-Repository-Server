@@ -338,7 +338,7 @@ func (s *ReleaseService) SuggestUserModuleRelease(userID uint, mod *models.Modul
 // organization's module is released by the developer who suggests it.
 func (s *ReleaseService) creatorOf(userID uint, mod *models.Module) (models.Developer, error) {
 	if mod.Owner.IsOrganization() {
-		dev, err := s.userService.FindByID(userID)
+		dev, err := s.userService.FindByAccountID(userID)
 		if err != nil {
 			return models.Developer{}, err
 		}

@@ -161,11 +161,14 @@ func (s *ModuleService) CreateModuleTx(
 	c *gin.Context,
 ) (uint, error) {
 
+	orgID := ""
 	if forOrg {
-		if dev, err := s.developerService.FindByID(userID); err != nil {
+		if dev, err := s.developerService.FindByAccountID(userID); err != nil {
 			return 0, err
 		} else if dev == nil || dev.OrgID == "" {
 			return 0, ErrNoOrgLink
+		} else {
+			orgID = dev.OrgID
 		}
 	}
 
@@ -205,14 +208,14 @@ func (s *ModuleService) CreateModuleTx(
 
 		var err error
 
-		dev, err = s.developerService.FindByIDTx(tx, userID)
-		if err != nil {
-			return err
-		}
-
 		if forOrg {
-			owner, err = s.orgOwnerTx(tx, dev.OrgID)
+			owner, err = s.orgOwnerTx(tx, orgID)
 		} else {
+			// a developer's module is owned under the account id (Caller.CanManage)
+			dev, err = s.developerService.FindByIDTx(tx, userID)
+			if err != nil {
+				return err
+			}
 			owner, dmo, err = s.developerOwnerTx(tx, dev)
 		}
 		if err != nil {

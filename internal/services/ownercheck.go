@@ -83,7 +83,7 @@ func (s ModuleOwnershipService) developerOwnerOf(mod *models.Module) (*models.De
 // and the call names none (the public port): the link comes from the account, never from the request.
 func (s *ModuleService) linkedTo(caller Caller, mod *models.Module) (Caller, error) {
 	if caller.OrgID == "" && caller.UserID != 0 && mod.Owner.IsOrganization() {
-		dev, err := s.developerService.FindByID(caller.UserID)
+		dev, err := s.developerService.FindByAccountID(caller.UserID)
 		if err != nil {
 			return caller, err
 		}

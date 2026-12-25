@@ -70,9 +70,16 @@ func (s *UserService) SetDeveloperKey(userID uint, publicKey string, replace boo
 	return nil
 }
 
-// developerKey is the registered key of the developer, nil when there is none.
-func (s *ReleaseService) developerKey(developerID uint) (ed25519.PublicKey, error) {
-	dev, err := s.userService.FindByID(developerID)
+// developerKey is the registered key of the developer who releases mod, nil when there is none. An organization's
+// release is its creator's; a developer's module belongs to the account Owner.EntityID (Caller.CanManage).
+func (s *ReleaseService) developerKey(mod *models.Module, creatorID uint) (ed25519.PublicKey, error) {
+	var dev *models.Developer
+	var err error
+	if mod.Owner.IsOrganization() {
+		dev, err = s.userService.FindByID(creatorID)
+	} else {
+		dev, err = s.userService.FindByAccountID(mod.Owner.EntityID)
+	}
 	if err != nil || dev == nil || dev.SigningPublicKey == "" {
 		return nil, err
 	}
@@ -89,8 +96,8 @@ func verifyDeveloper(key ed25519.PublicKey, name, version, sha, signature string
 
 // checkSuggestSignature checks the signature of a new release against the module.tar.gz of the working copy and
 // answers the signature to store: "" for a developer without a key.
-func (s *ReleaseService) checkSuggestSignature(developerID uint, mod *models.Module, version, signature string) (string, error) {
-	key, err := s.developerKey(developerID)
+func (s *ReleaseService) checkSuggestSignature(creatorID uint, mod *models.Module, version, signature string) (string, error) {
+	key, err := s.developerKey(mod, creatorID)
 	if err != nil || key == nil {
 		return "", err
 	}
@@ -119,19 +126,19 @@ func (s *ReleaseService) checkSuggestSignature(developerID uint, mod *models.Mod
 // checkAcceptSignature checks the stored signature again, against the module.tar.gz inside the stored dist file
 // (the one that is delivered).
 func (s *ReleaseService) checkAcceptSignature(rel *models.ModuleRelease) error {
-	key, err := s.developerKey(rel.CreatorID)
-	if err != nil || key == nil {
-		return err
-	}
-	if rel.DeveloperSignature == "" {
-		return ErrDeveloperSignatureRequired
-	}
 	mod, err := s.moduleService.GetModule(rel.ModuleID)
 	if err != nil {
 		return err
 	}
 	if mod == nil {
 		return fmt.Errorf("couldn't find the module of release %d", rel.ID)
+	}
+	key, err := s.developerKey(mod, rel.CreatorID)
+	if err != nil || key == nil {
+		return err
+	}
+	if rel.DeveloperSignature == "" {
+		return ErrDeveloperSignatureRequired
 	}
 	path, err := s.moduleService.ReleaseFile(mod, rel, s.defaultDistFilename)
 	if err != nil {
