@@ -21,6 +21,8 @@ const (
 	OrgContextKey = "orgId"
 	// InternalContextKey is set by InternalAuth only: the call is the Wizard's (it may download premium releases)
 	InternalContextKey = "internal"
+	// InstanceOrgContextKey is set by InternalAuth only when the secret is a dedicated instance's own: its organization
+	InstanceOrgContextKey = "instanceOrg"
 )
 
 // InternalSecretFromEnv returns the internal secret, or "" when it is unset or too short
@@ -67,6 +69,9 @@ func InternalAuth(secret string, instance ...InstanceOrg) gin.HandlerFunc {
 				c.AbortWithStatus(http.StatusUnauthorized)
 				return
 			}
+		}
+		if instanceOrg != "" {
+			c.Set(InstanceOrgContextKey, instanceOrg)
 		}
 		if h := c.GetHeader("X-Org-ID"); h != "" {
 			if !utils.IsValidOrgID(h) {

@@ -278,8 +278,10 @@ func (router *EvaModuleRepositoryRouter) addInternalRoutes(api *gin.RouterGroup)
 	router.addReadRoutes(api)
 	org := api.Group(OrgGroup)
 	org.GET(OrgPendingReleasesEndpoint, router.releaseHandler.PendingOrgReleases)
-	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", router.releaseHandler.AcceptOrgRelease)
-	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", router.releaseHandler.RejectOrgRelease)
+	// an instance's decision needs its approver's login token
+	approver := middleware.InstanceApprover()
+	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", approver, router.releaseHandler.AcceptOrgRelease)
+	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", approver, router.releaseHandler.RejectOrgRelease)
 }
 
 func (router *EvaModuleRepositoryRouter) Run() error {
