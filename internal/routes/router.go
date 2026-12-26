@@ -254,9 +254,12 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 			return err
 		}
 		router.internalPort = internalPort
-		router.internalR = NewInternalEngine(secret, router.addInternalRoutes)
-		// the purge routes take the licence server's own secret; without it they are not there at all
-		addLicencePurgeRoutes(router.internalR, secret, handlers.NewPurgeHandler(be.GetModuleService()))
+		instances := be.GetInstanceCredentialRepository()
+		router.internalR = NewInternalEngine(secret, router.addInternalRoutes, instances.OrgBySecretHash)
+		// the purge and instance-credential routes take the licence server's own secret; without it they are not there at all
+		purge := handlers.NewPurgeHandler(be.GetModuleService())
+		purge.Instances = instances
+		addLicencePurgeRoutes(router.internalR, secret, purge, handlers.NewInstanceCredentialHandler(instances))
 	}
 	return nil
 }
@@ -284,8 +287,10 @@ func (router *EvaModuleRepositoryRouter) addInternalRoutes(api *gin.RouterGroup)
 	router.addReadRoutes(api)
 	org := api.Group(OrgGroup)
 	org.GET(OrgPendingReleasesEndpoint, router.releaseHandler.PendingOrgReleases)
-	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", router.releaseHandler.AcceptOrgRelease)
-	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", router.releaseHandler.RejectOrgRelease)
+	// an instance's decision needs its approver's login token
+	approver := middleware.InstanceApprover()
+	org.POST(OrgAcceptReleaseEndpoint+"/:releaseId", approver, router.releaseHandler.AcceptOrgRelease)
+	org.POST(OrgRejectReleaseEndpoint+"/:releaseId", approver, router.releaseHandler.RejectOrgRelease)
 }
 
 func (router *EvaModuleRepositoryRouter) Run() error {

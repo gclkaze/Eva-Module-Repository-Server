@@ -23,19 +23,26 @@ func InternalPort(publicPort string) (string, error) {
 	return net.JoinHostPort(host, strconv.Itoa(n+1000)), nil
 }
 
-// NewInternalEngine is the engine of the internal port: every route needs the internal secret,
-// and the organization comes from the org header. The public engine never uses InternalAuth.
-func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup)) *gin.Engine {
+// NewInternalEngine is the engine of the internal port: every route needs the internal secret (or, on the Wizard's
+// routes, an instance's own), and the organization comes from the org header. The public engine never uses InternalAuth.
+func NewInternalEngine(secret string, addRoutes func(api *gin.RouterGroup), instance ...middleware.InstanceOrg) *gin.Engine {
 	r := gin.Default()
 	api := r.Group(APIGroup)
-	api.Use(middleware.InternalAuth(secret), middleware.OrgCaller())
+	api.Use(middleware.InternalAuth(secret, instance...), middleware.OrgCaller())
 	addRoutes(api)
 	return r
 }
 
-// addLicencePurgeRoutes adds the purge routes when the licence server's secret is set and is not the internal one:
-// with one value for both, whoever has the internal secret could purge, so there are no purge routes then.
-func addLicencePurgeRoutes(r *gin.Engine, internalSecret string, purge *handlers.PurgeHandler) {
+// AddInstanceCredentialRoutes adds licence-server's registration of instance secrets, behind its secret only.
+func AddInstanceCredentialRoutes(r *gin.Engine, licenceSecret string, h *handlers.InstanceCredentialHandler) {
+	g := r.Group("/internal/instance-credentials", middleware.InternalAuth(licenceSecret))
+	g.PUT("/:instanceId", h.Put)
+	g.DELETE("/:instanceId", h.Delete)
+}
+
+// addLicencePurgeRoutes adds the licence server's routes (purge, instance credentials) when its secret is set and is
+// not the internal one: with one value for both, whoever has the internal secret could purge, so there are none then.
+func addLicencePurgeRoutes(r *gin.Engine, internalSecret string, purge *handlers.PurgeHandler, instances ...*handlers.InstanceCredentialHandler) {
 	licence := middleware.LicenceSecretFromEnv()
 	if licence == "" {
 		return
@@ -45,6 +52,9 @@ func addLicencePurgeRoutes(r *gin.Engine, internalSecret string, purge *handlers
 		return
 	}
 	AddPurgeRoutes(r, licence, purge)
+	for _, h := range instances {
+		AddInstanceCredentialRoutes(r, licence, h)
+	}
 }
 
 // AddPurgeRoutes adds the purge routes (POST /internal/purge/prepare and /delete) to the internal engine, behind the licence server's secret only.
