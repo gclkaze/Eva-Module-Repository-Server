@@ -100,7 +100,7 @@ func TestPublicCodeNeverReadsTheOrgRoleHeader(t *testing.T) {
 	if strings.Count(text, "PendingOrgReleases") != 1 || strings.Index(text, "PendingOrgReleases") < i {
 		t.Error("router.go: PendingOrgReleases must appear once, inside addInternalRoutes")
 	}
-	if strings.Count(text, "NewInternalEngine(secret, router.addInternalRoutes)") != 1 {
+	if strings.Count(text, "NewInternalEngine(secret, router.addInternalRoutes, instances.OrgBySecretHash)") != 1 {
 		t.Error("router.go: the internal engine must be built with addInternalRoutes")
 	}
 }
