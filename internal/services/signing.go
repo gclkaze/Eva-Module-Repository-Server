@@ -119,6 +119,32 @@ func (s *ReleaseService) sign(rel *models.ModuleRelease) (string, error) {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(s.signingKey, msg)), nil
 }
 
+// UnsignedNotice is the line logged at start when signing is on and accepted releases have no signature
+// (accepted before signing: run sign-releases); "" otherwise. It names a count only.
+func (s *ReleaseService) UnsignedNotice() (string, error) {
+	if s.signingKey == nil {
+		return "", nil
+	}
+	st, err := s.statusRepo.GetStatus(repositories.Accepted)
+	if err != nil {
+		return "", err
+	}
+	releases, err := s.repo.GetReleasesWithStatus(st.ID)
+	if err != nil {
+		return "", err
+	}
+	unsigned := 0
+	for i := range releases {
+		if releases[i].Signature == "" {
+			unsigned++
+		}
+	}
+	if unsigned == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("unsigned accepted releases: %d; a Wizard with signing keys refuses them until sign-releases runs", unsigned), nil
+}
+
 // SignAcceptedReleases signs every accepted release with the current key (releases accepted before
 // signing, or after a key rotation). A release that cannot be signed is left as it is and its id answered.
 func (s *ReleaseService) SignAcceptedReleases() (signed int, skipped []uint, err error) {

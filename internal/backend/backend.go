@@ -97,6 +97,13 @@ func (be *EvaModuleRepositoryBackend) Initialize() error {
 		runtime.CreateLogger(be.properties).Printf("backend", "%s is not set: releases are accepted unsigned", services.SigningKeyEnv)
 	}
 	be.releaseService.SetSigningKey(signingKey)
+	notice, err := be.releaseService.UnsignedNotice()
+	if err != nil {
+		return err
+	}
+	if notice != "" {
+		runtime.CreateLogger(be.properties).Printf("backend", "%s", notice)
+	}
 	return nil
 }
 

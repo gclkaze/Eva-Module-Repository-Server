@@ -184,6 +184,30 @@ func TestSignAcceptedReleases(t *testing.T) {
 	}
 }
 
+func TestUnsignedNotice(t *testing.T) {
+	e := newIntegrityEnv(t, nil)
+	e.suggest(t, "1.0.0")
+	e.accept(t, "1")
+	if line, err := e.releases.UnsignedNotice(); line != "" || err != nil {
+		t.Errorf("without a key: %q, %v; want nothing", line, err)
+	}
+	_, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.releases.SetSigningKey(priv)
+	line, err := e.releases.UnsignedNotice()
+	if err != nil || !strings.HasPrefix(line, "unsigned accepted releases: 1;") {
+		t.Errorf("one unsigned: %q, %v", line, err)
+	}
+	if _, _, err := e.releases.SignAcceptedReleases(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := e.releases.UnsignedNotice(); line != "" || err != nil {
+		t.Errorf("all signed: %q, %v; want nothing", line, err)
+	}
+}
+
 func TestSigningKeyFromEnv(t *testing.T) {
 	t.Setenv(services.SigningKeyEnv, "")
 	if key, err := services.SigningKeyFromEnv(); key != nil || err != nil {
