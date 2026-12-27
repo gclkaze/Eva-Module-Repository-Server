@@ -23,7 +23,7 @@ func channelOf(c *gin.Context) string {
 	return c.GetString(middleware.OrgContextKey)
 }
 
-// callerOf is who asks: the login's developer id, and on the internal port the organization and role the Wizard sent.
+// callerOf is who asks: the login's user account id, and on the internal port the organization and role the Wizard sent.
 // The public port sets no organization (only the internal engine's middleware does), so it never matches one.
 func callerOf(c *gin.Context) services.Caller {
 	return services.Caller{

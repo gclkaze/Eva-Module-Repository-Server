@@ -69,10 +69,34 @@ func approvalStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, utils.ErrNotFound):
 		return http.StatusNotFound
-	case errors.Is(err, services.ErrVersionAccepted):
+	case errors.Is(err, services.ErrVersionAccepted), errors.Is(err, services.ErrReleaseFileChanged):
 		return http.StatusConflict
+	case developerSignatureCode(err) != "":
+		return http.StatusUnprocessableEntity
 	}
 	return http.StatusInternalServerError
+}
+
+// developerSignatureCode is the code of a refused developer signature, "" for any other error.
+func developerSignatureCode(err error) string {
+	switch {
+	case errors.Is(err, services.ErrDeveloperSignatureRequired):
+		return "developer_signature_required"
+	case errors.Is(err, services.ErrDeveloperSignatureInvalid):
+		return "developer_signature_invalid"
+	}
+	return ""
+}
+
+// acceptRefusal is the body of a failed accept; a changed release file or a bad developer signature is named by its code.
+func acceptRefusal(err error) any {
+	if errors.Is(err, services.ErrReleaseFileChanged) {
+		return utils.Err(err, "release_file_changed")
+	}
+	if code := developerSignatureCode(err); code != "" {
+		return utils.Err(err, code)
+	}
+	return utils.Err(err, "Couldn't accept module release")
 }
 
 // RejectOrgRelease and AcceptOrgRelease are on the internal port only: the organization owner or admin
@@ -109,7 +133,7 @@ func (h *ReleaseHandler) AcceptOrgRelease(c *gin.Context) {
 	}
 	result, err := h.service.AcceptOrgModuleRelease(callerOf(c), releaseID)
 	if err != nil {
-		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
+		c.JSON(approvalStatus(err), acceptRefusal(err))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))
@@ -150,7 +174,7 @@ func (h *ReleaseHandler) AcceptRelease(c *gin.Context) {
 
 	result, err := h.service.AcceptModuleRelease(userID, releaseIDUint)
 	if err != nil {
-		c.JSON(approvalStatus(err), utils.Err(err, "Couldn't accept module release"))
+		c.JSON(approvalStatus(err), acceptRefusal(err))
 		return
 	}
 	c.JSON(http.StatusOK, utils.OkWithMessage(result, "Release was accepted successfully"))

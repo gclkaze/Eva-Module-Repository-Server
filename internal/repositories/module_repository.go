@@ -94,7 +94,7 @@ func (r moduleRepository) GetModules(moduleOrder []uint) ([]models.Module, error
 func (r moduleRepository) GetAuthorAndDownloads(moduleID uint) (string, string, uint64, error) {
 	// the developers join only counts for a Dev owner: an organization owner's entity id is no developer id
 	var handle string
-	err := r.db.Raw("SELECT COALESCE(MAX(developers.handle), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id JOIN module_owner_types ON module_owner_types.id = module_owners.type_id AND module_owner_types.label = 'Dev' JOIN developers ON developers.id = module_owners.entity_id WHERE modules.id = ?", moduleID).Scan(&handle).Error
+	err := r.db.Raw("SELECT COALESCE(MAX(developers.handle), '') FROM modules JOIN module_owners ON module_owners.id = modules.owner_id JOIN module_owner_types ON module_owner_types.id = module_owners.type_id AND module_owner_types.label = 'Dev' JOIN developers ON developers.user_id = module_owners.entity_id WHERE modules.id = ?", moduleID).Scan(&handle).Error
 	if err != nil {
 		return "", "", 0, err
 	}

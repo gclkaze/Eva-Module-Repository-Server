@@ -105,17 +105,9 @@ func NewModuleService(repo repositories.ModuleRepository, dev *UserService, p *p
 	return mod, nil
 }
 
-func (s ModuleService) GetModulePath(dev *models.DeveloperModuleOwner, mod *models.Module) string {
-	devPath := s.GetDevPath(&dev.Developer)
-	modID := mod.ID
-	path := fmt.Sprintf("%s/%d", devPath, modID)
-	return path
-}
-
-func (s ModuleService) GetDevPath(dev *models.Developer) string {
-	devID := dev.ID
-	path := fmt.Sprintf("%s/%s/%d", s.moduleFolder, s.devFolder, devID)
-	return path
+// GetModulePath is the working folder of a developer's module: <dev folder>/<owner's account id>/<module id>
+func (s ModuleService) GetModulePath(mod *models.Module) string {
+	return fmt.Sprintf("%s/%s/%d/%d", s.moduleFolder, s.devFolder, mod.Owner.EntityID, mod.ID)
 }
 
 // releaseModuleName is the store name of a module's release folder: <owner segment>/<repo name>.
@@ -161,11 +153,14 @@ func (s *ModuleService) CreateModuleTx(
 	c *gin.Context,
 ) (uint, error) {
 
+	orgID := ""
 	if forOrg {
-		if dev, err := s.developerService.FindByID(userID); err != nil {
+		if dev, err := s.developerService.FindByAccountID(userID); err != nil {
 			return 0, err
 		} else if dev == nil || dev.OrgID == "" {
 			return 0, ErrNoOrgLink
+		} else {
+			orgID = dev.OrgID
 		}
 	}
 
@@ -196,7 +191,6 @@ func (s *ModuleService) CreateModuleTx(
 		mod     *models.Module
 		dev     *models.Developer
 		owner   *models.ModuleOwner
-		dmo     *models.DeveloperModuleOwner
 		modPath string
 	)
 
@@ -205,15 +199,18 @@ func (s *ModuleService) CreateModuleTx(
 
 		var err error
 
-		dev, err = s.developerService.FindByIDTx(tx, userID)
-		if err != nil {
-			return err
-		}
-
 		if forOrg {
-			owner, err = s.orgOwnerTx(tx, dev.OrgID)
+			owner, err = s.orgOwnerTx(tx, orgID)
 		} else {
-			owner, dmo, err = s.developerOwnerTx(tx, dev)
+			// a developer's module is owned under the account id (Caller.CanManage), and linked to that account's developer
+			dev, err = s.developerService.FindByAccountID(userID)
+			if err != nil {
+				return err
+			}
+			if dev == nil {
+				return fmt.Errorf("user %d is not a developer: %w", userID, ErrNotOwner)
+			}
+			owner, err = s.developerOwnerTx(tx, dev)
 		}
 		if err != nil {
 			return err
@@ -247,7 +244,7 @@ func (s *ModuleService) CreateModuleTx(
 		if forOrg {
 			modPath = s.orgSourcePath(mod)
 		} else {
-			modPath = s.GetModulePath(dmo, mod)
+			modPath = s.GetModulePath(mod)
 		}
 
 		if utils.FolderExists(modPath) {
@@ -279,32 +276,31 @@ func (s *ModuleService) CreateModuleTx(
 }
 
 // developerOwnerTx is the developer's module owner and its link to the developer, created when missing
-func (s *ModuleService) developerOwnerTx(tx *gorm.DB, dev *models.Developer) (*models.ModuleOwner, *models.DeveloperModuleOwner, error) {
-	owner, err := s.ownershipService.GetModuleOwner(models.Dev, dev.ID)
+func (s *ModuleService) developerOwnerTx(tx *gorm.DB, dev *models.Developer) (*models.ModuleOwner, error) {
+	owner, err := s.ownershipService.GetModuleOwner(models.Dev, dev.UserID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var dmo *models.DeveloperModuleOwner
 	if owner == nil {
-		owner, err = s.ownershipService.CreateModuleOwnerTx(tx, models.Dev, dev.ID)
+		owner, err = s.ownershipService.CreateModuleOwnerTx(tx, models.Dev, dev.UserID)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	} else {
 		dmo, err = s.ownershipService.FindDeveloperModuleOwner(owner)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	// deleting a module removes the developer's dmo link but keeps the owner (deleteModule),
 	// so an existing owner can have no dmo: create it again
 	if dmo == nil {
-		dmo, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner)
-		if err != nil {
-			return nil, nil, err
+		if _, err = s.ownershipService.CreateDeveloperModuleOwnerTx(tx, dev, owner); err != nil {
+			return nil, err
 		}
 	}
-	return owner, dmo, nil
+	return owner, nil
 }
 
 // orgOwnerTx is the organization's module owner, created at its first module
@@ -412,7 +408,7 @@ func (s ModuleService) GetFolderSize(mod *models.Module) (int64, error) {
 	return sz, nil
 }
 
-func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, version string, description string, tags string, shouldInheritTags bool) (uint, error) {
+func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, version string, description string, tags string, shouldInheritTags bool, developerSignature string) (uint, error) {
 	userID := caller.UserID
 	mod, err := s.GetModule(modID)
 	if err != nil {
@@ -451,7 +447,7 @@ func (s *ModuleService) SuggestUserModuleRelease(caller Caller, modID uint, vers
 		s.logger.Errorf("module service", "couldn't process tags for %d and module %d, version %s, got error : %s", userID, modID, version, err.Error())
 		return 0, fmt.Errorf("couldn't process release tags")
 	}
-	return s.releaseService.SuggestUserModuleRelease(userID, mod, version, diskSize, description, keywords)
+	return s.releaseService.SuggestUserModuleRelease(userID, mod, version, diskSize, description, keywords, developerSignature)
 }
 
 func (s ModuleService) getReleaseKeywords(tags string, shouldInheritTags bool, mod *models.Module) ([]models.Keyword, error) {

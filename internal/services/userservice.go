@@ -205,6 +205,11 @@ func (s *UserService) CreateUserFromDTO(dto *dto.UserAccountDTO) (uint, error) {
 	return s.CreateUserWithRole(dto.Handle, dto.FirstName, dto.LastName, dto.Email, dto.Password, dto.Active, dto.UserRole)
 }
 
+// FindByAccountID is the developer of the user account userID (a login names the account; developer ids can differ).
+func (s *UserService) FindByAccountID(userID uint) (*models.Developer, error) {
+	return s.repo.FindByUserAccountID(userID)
+}
+
 func (s *UserService) FindByID(id uint) (*models.Developer, error) {
 	return s.repo.FindByID(id)
 }
