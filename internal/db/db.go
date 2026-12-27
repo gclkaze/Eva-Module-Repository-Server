@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gclkaze/eva-telemetry/redact"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
@@ -64,20 +65,15 @@ func NewEvaModuleRepositoryDatabase() *EvaModuleRepositoryDatabase {
 }
 
 func (db EvaModuleRepositoryDatabase) getConfig(p *properties.Properties) *gorm.Config {
-	sqlDebug := p.GetBool("sql_debug", false)
-	if !sqlDebug {
-		return &gorm.Config{}
+	// gorm's default logger writes to os.Stdout itself and quotes values, so it
+	// is built here both ways, through redact.All (BL-326)
+	cfg := glogger.Config{SlowThreshold: 200 * time.Millisecond, LogLevel: glogger.Warn, Colorful: true}
+	if p.GetBool("sql_debug", false) {
+		cfg.SlowThreshold = time.Second // Log queries slower than this
+		cfg.LogLevel = glogger.Info     // Log level: Silent, Error, Warn, Info
 	}
-	newLogger := glogger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags), // Writer
-		glogger.Config{
-			SlowThreshold: time.Second,  // Log queries slower than this
-			LogLevel:      glogger.Info, // Log level: Silent, Error, Warn, Info
-			Colorful:      true,         // Enable color
-		},
-	)
 	return &gorm.Config{
-		Logger: newLogger,
+		Logger: glogger.New(log.New(redact.Writer{W: os.Stdout}, "\r\n", log.LstdFlags), cfg),
 	}
 
 }
