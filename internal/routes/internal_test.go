@@ -58,6 +58,31 @@ func TestInternalPortNeedsTheSecret(t *testing.T) {
 	}
 }
 
+func TestInternalPortWithAnEmptySecretRefusesEverything(t *testing.T) {
+	r := routes.NewInternalEngine("", func(api *gin.RouterGroup) {
+		api.GET(routes.ModulesGroup+routes.ModuleLatestEndpoint, func(c *gin.Context) { c.Status(http.StatusOK) })
+	})
+	routes.AddPurgeRoutes(r, "", nil)
+	routes.AddInstanceCredentialRoutes(r, "", nil)
+	all := r.Routes()
+	if len(all) != 5 {
+		t.Fatalf("internal routes: want 5 (probe, two purge, two instance credential), got %d", len(all))
+	}
+	for _, rt := range all {
+		for name, header := range map[string][]string{"no header": nil, "empty header": {""}, "some header": {"anything"}} {
+			req := httptest.NewRequest(rt.Method, strings.ReplaceAll(rt.Path, ":instanceId", "i1"), nil)
+			if header != nil {
+				req.Header["X-Internal-Secret"] = header
+			}
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s, %s: want 401, got %d", rt.Method, rt.Path, name, w.Code)
+			}
+		}
+	}
+}
+
 func TestInternalPortTakesTheOrgFromTheHeader(t *testing.T) {
 	r := internalEngine()
 	w := internalGet(r, map[string]string{"X-Internal-Secret": internalSecret, "X-Org-ID": orgUUID})
