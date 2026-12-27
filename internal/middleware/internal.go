@@ -53,6 +53,11 @@ type InstanceOrg func(secretHash string) (string, error)
 // only (INSTANCE-MODREPO-SECRET).
 func InternalAuth(secret string, instance ...InstanceOrg) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		// an unset secret must never open the internal routes, whatever header is sent
+		if secret == "" {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
 		got := c.GetHeader("X-Internal-Secret")
 		instanceOrg := ""
 		if subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
