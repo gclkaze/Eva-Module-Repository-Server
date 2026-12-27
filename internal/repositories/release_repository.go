@@ -59,6 +59,20 @@ type ReleaseRepository interface {
 	GetLastModuleStatusIndependentRelease(id uint) (*models.ModuleRelease, error)
 
 	GetModuleReleasesByFilter(p *models.ReleaseFilterParams) ([]models.ModuleRelease, error)
+
+	// every release with that status, for sign-releases
+	GetReleasesWithStatus(statusID uint) ([]models.ModuleRelease, error)
+	SetSignature(releaseID uint, signature string) error
+}
+
+func (r releaseRepository) GetReleasesWithStatus(statusID uint) ([]models.ModuleRelease, error) {
+	var results []models.ModuleRelease
+	err := r.db.Where("status_id = ?", statusID).Order("id").Find(&results).Error
+	return results, err
+}
+
+func (r releaseRepository) SetSignature(releaseID uint, signature string) error {
+	return r.db.Model(&models.ModuleRelease{}).Where("id = ?", releaseID).UpdateColumn("signature", signature).Error
 }
 
 type releaseRepository struct {
