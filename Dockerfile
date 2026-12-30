@@ -19,7 +19,7 @@ RUN set -e; out=/app/THIRD_PARTY_NOTICES.md; \
       echo; echo "## Go"; cat "$(go env GOROOT)/LICENSE"; } > "$out"; \
     while IFS='|' read -r path version dir; do \
       case "$path" in github.com/gclkaze/*) continue ;; esac; \
-      found=; for f in "$dir"/LICENSE* "$dir"/LICENCE* "$dir"/COPYING*; do [ -f "$f" ] && found="$found $f"; done; \
+      found=; for f in "$dir"/LICENSE* "$dir"/License* "$dir"/LICENCE*"$dir"/COPYING*; do [ -f "$f" ] && found="$found $f"; done; \
       [ -n "$found" ] || { echo "no licence file: $path"; exit 1; }; \
       for f in $found "$dir"/NOTICE*; do if [ -f "$f" ]; then { printf '\n## %s %s: %s\n\n' "$path" "$version" "${f##*/}"; cat "$f"; } >> "$out"; fi; done; \
     done < /tmp/mods
