@@ -1,0 +1,19 @@
+name: Image
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: gclkaze/eva-platform/.github/workflows/image.yml@0271da83320ce603fa37903e84a52eb2314aa57d
+    with:
+      image: eva-module-repository
+    secrets:
+      EVA_MODULES_TOKEN: ${{ secrets.EVA_MODULES_TOKEN }}
