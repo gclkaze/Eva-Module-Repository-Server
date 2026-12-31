@@ -59,7 +59,10 @@ func main() {
 		fmt.Println(error)
 		os.Exit(1)
 	} else {
-		TheServer.Run()
+		if err := TheServer.Run(); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 		os.Exit(0)
 	}
 }

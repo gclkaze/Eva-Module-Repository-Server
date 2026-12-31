@@ -304,17 +304,16 @@ func (router *EvaModuleRepositoryRouter) Run() error {
 	if router.r == nil {
 		return fmt.Errorf("the engine is uninitialized..call Initialize() first")
 	}
+	// the first listener to fail ends the run: a server without one of its ports must not stay up
+	failed := make(chan error, 2)
+	listen := func(name, port string, engine *gin.Engine) {
+		failed <- fmt.Errorf("%s: %w", name, http.ListenAndServe(port, counted(router.metrics, engine)))
+	}
 	if router.internalR != nil {
-		go func() {
-			if err := http.ListenAndServe(router.internalPort, counted(router.metrics, router.internalR)); err != nil {
-				fmt.Println("internal port:", err)
-			}
-		}()
+		go listen("internal port", router.internalPort, router.internalR)
 	}
-	if err := http.ListenAndServe(router.port, counted(router.metrics, router.r)); err != nil {
-		fmt.Println("public port:", err)
-	}
-	return nil
+	go listen("public port", router.port, router.r)
+	return <-failed
 }
 
 func (router *EvaModuleRepositoryRouter) GetRouter() *gin.Engine {

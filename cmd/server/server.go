@@ -207,8 +207,7 @@ func (inst *EvaModuleRepositoryServer) Run() error {
 	if inst.router == nil {
 		return fmt.Errorf("the router is uninitialized..call Initialize() first")
 	}
-	inst.router.Run()
-	return nil
+	return inst.router.Run()
 }
 
 func (inst *EvaModuleRepositoryServer) GetRouter() *gin.Engine {
