@@ -112,13 +112,7 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		modules.POST(ModuleUploadEndpoint, router.middleWare.AuthMiddleware(be.GetJWTSecret()),
 
 			router.middleWare.MaxBodySize(r.MaxMultipartMemory),
-			func(c *gin.Context) {
-				_, err := c.MultipartForm()
-				if err != nil {
-					c.JSON(http.StatusRequestEntityTooLarge, utils.Err(err, "file too large"))
-					return
-				}
-			},
+			rejectTooLarge,
 
 			router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 				models.DeleteMyModule,
@@ -128,13 +122,7 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		modules.POST(ModuleUpdateEndpoint, router.middleWare.AuthMiddleware(be.GetJWTSecret()),
 
 			router.middleWare.MaxBodySize(r.MaxMultipartMemory),
-			func(c *gin.Context) {
-				_, err := c.MultipartForm()
-				if err != nil {
-					c.JSON(http.StatusRequestEntityTooLarge, utils.Err(err, "file too large"))
-					return
-				}
-			},
+			rejectTooLarge,
 
 			router.middleWare.PreAuthorize(router.middleWare.HasPermissions([]models.UserPermissionTypeDef{
 				models.DeleteMyModule,
@@ -269,6 +257,13 @@ func (router *EvaModuleRepositoryRouter) Initialize(r *gin.Engine, be *backend.E
 		addLicencePurgeRoutes(router.internalR, secret, purge, handlers.NewInstanceCredentialHandler(instances))
 	}
 	return nil
+}
+
+// rejectTooLarge parses the upload form under MaxBodySize and answers 413 when it cannot
+func rejectTooLarge(c *gin.Context) {
+	if _, err := c.MultipartForm(); err != nil {
+		c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, utils.Err(err, "file too large"))
+	}
 }
 
 // addReadRoutes adds the public read routes; the public and the internal engine use the same handlers
