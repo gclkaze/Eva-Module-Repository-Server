@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/dto"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/models"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
@@ -296,6 +297,9 @@ func (s *UserService) initializeFirstAdmin() error {
 
 	email := os.Getenv("MODREPO_ADMIN_EMAIL")
 	password := os.Getenv("MODREPO_ADMIN_PASSWORD")
+	if err := config.CheckSecretEnv("MODREPO_ADMIN_PASSWORD"); err != nil {
+		return err
+	}
 	if email == "" || password == "" {
 		s.logger.Printf("user service", "no admin account exists: set MODREPO_ADMIN_EMAIL and MODREPO_ADMIN_PASSWORD to create the first one")
 		return nil

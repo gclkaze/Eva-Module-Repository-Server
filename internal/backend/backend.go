@@ -26,6 +26,7 @@ import (
 
 	"github.com/gclkaze/evamodulerepositoryserver/internal/config"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/db"
+	"github.com/gclkaze/evamodulerepositoryserver/internal/middleware"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/repositories"
 	"github.com/gclkaze/evamodulerepositoryserver/internal/services"
 	"github.com/gclkaze/evamodulerepositoryserver/pkg/logger"
@@ -78,6 +79,12 @@ func (be *EvaModuleRepositoryBackend) Initialize() error {
 		return err
 	}
 	be.jwtSecret = secret
+	// MODREPO_ADMIN_PASSWORD is checked where it is read, only while no admin exists
+	for _, name := range []string{services.JWTSecretEnv, middleware.InternalSecretEnv, middleware.LicenceSecretEnv, "MODREPO_DB_PASSWORD"} {
+		if err := config.CheckSecretEnv(name); err != nil {
+			return err
+		}
+	}
 	signingKey, err := services.SigningKeyFromEnv()
 	if err != nil {
 		return err
