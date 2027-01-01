@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -259,6 +260,36 @@ func TestFirstAdminIsCreatedFromEnv(t *testing.T) {
 	}
 	if w, tokens := e.login(t, adminEmail, adminPassword); w.Code != http.StatusOK || tokens.AccessToken == "" {
 		t.Errorf("login as the first admin: want 200 with a token, got %d", w.Code)
+	}
+}
+
+func TestPlaceholderAdminPasswordStopsStartOutsideDev(t *testing.T) {
+	const placeholder = "REPLACE_WITH_AN_ADMIN_PASSWORD"
+	for _, appEnv := range []string{"", "staging", "dev"} {
+		t.Setenv("APP_ENV", appEnv)
+		t.Setenv("MODREPO_ADMIN_EMAIL", adminEmail)
+		t.Setenv("MODREPO_ADMIN_PASSWORD", placeholder)
+		accounts := newAccounts()
+		roles := &fakeRoles{roles: map[string]*models.UserRole{
+			models.User.String():       {Model: gorm.Model{ID: 1}, Name: models.User.String()},
+			models.Maintainer.String(): {Model: gorm.Model{ID: 2}, Name: models.Maintainer.String()},
+			models.Admin.String():      {Model: gorm.Model{ID: 3}, Name: models.Admin.String()},
+		}}
+		userService := services.NewUserService(&fakeDevelopers{handles: map[string]bool{}}, accounts, &fakePermissions{}, roles, properties.LoadMap(map[string]string{}))
+
+		err := userService.Initialize()
+		if appEnv == "dev" {
+			if err != nil {
+				t.Errorf("APP_ENV=dev: want the start to go on, got: %v", err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "MODREPO_ADMIN_PASSWORD") || strings.Contains(err.Error(), placeholder) {
+			t.Errorf("APP_ENV=%q: want an error naming MODREPO_ADMIN_PASSWORD only, got: %v", appEnv, err)
+		}
+		if len(accounts.byID) != 0 {
+			t.Errorf("APP_ENV=%q: want no account, got %d", appEnv, len(accounts.byID))
+		}
 	}
 }
 
