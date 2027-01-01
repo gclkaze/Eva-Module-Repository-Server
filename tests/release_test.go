@@ -35,7 +35,10 @@ import (
 
 func TestModuleReleaseAcceptThatDoesNotExist(t *testing.T) {
 	res := AdminLogin(t)
-	releaseID := utils.GetRandomUintNumber(700)
+	// an id no release can have: far above the largest one the other tests created
+	maxID, err := TheTestServer.GetBackend().GetReleaseService().GetMaxID()
+	assert.Equal(t, err == nil, true)
+	releaseID := maxID + 1000000
 
 	rec := ModuleReleaseAccept(releaseID, &res.Value, t, TheTestServer.GetRouter())
 	assert.Equal(t, rec.Code, http.StatusNotFound) // Q8-08-S2: an unknown release is 404 (it was 500)

@@ -293,7 +293,7 @@ func TestCancelModuleSuggestionWithUnknownModule(t *testing.T) {
 	assert.Equal(t, newCount == count+1, true)
 	releaseID := respModSuggestCreation.Value
 
-	modID = utils.GetRandomUintNumber(666)
+	modID = releaseID + 1000000 // no module has this id
 	rec = ModuleCancelSuggestion(modID, releaseID, resp, t, TheTestServer.GetRouter())
 	assert.Equal(t, rec.Code, http.StatusInternalServerError)
 
@@ -318,7 +318,7 @@ func TestCancelModuleSuggestionWithUnknownRelease(t *testing.T) {
 
 	assert.Equal(t, respModSuggestCreation.Value, maxReleaseID+1)
 
-	releaseID := utils.GetRandomUintNumber(666)
+	releaseID := maxReleaseID + 1000000 // no release has this id
 	rec = ModuleCancelSuggestion(modID, releaseID, resp, t, TheTestServer.GetRouter())
 	assert.Equal(t, rec.Code, http.StatusInternalServerError)
 
